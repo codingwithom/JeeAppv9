@@ -8,7 +8,12 @@ import {
   formatDurationDetailed,
   formatSessionDate,
 } from "@/context/StreakContext";
-import { useWorkspaceContext } from "@/context/WorkspaceContext";
+import {
+  useWorkspaceContext,
+  INTERNAL_IDB_KEYS,
+  WORKSPACE_MODE_KEY,
+  WORKSPACE_BYPASSED_KEY,
+} from "@/context/WorkspaceContext";
 import { useToast } from "@/hooks/use-toast";
 import { StudySessionWidget } from "@/components/StudySessionWidget";
 import {
@@ -84,6 +89,7 @@ import {
   ListTree,
   Folder,
   FolderOpen,
+  HardDrive,
   Play,
   Pause,
   Square,
@@ -665,14 +671,18 @@ export default function AdminPage() {
     completedSessions,
   } = useStreakContext();
   const { toast } = useToast();
-  const { isSupported, changeFolder, writeMedia, readMediaAsArrayBuffer } = useWorkspaceContext();
-
-  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
-  useEffect(() => {
-    idbGet("jee_workspace_handle").then((handle: any) => {
-      if (handle && handle.name) setWorkspaceName(handle.name);
-    }).catch(() => {});
-  }, []);
+  const {
+    isSupported,
+    storageMode,
+    workspaceName,
+    changeFolder,
+    switchToBrowserStorage,
+    flushToFolder,
+    writeMedia,
+    readMediaAsArrayBuffer,
+    listMediaKeys,
+  } = useWorkspaceContext();
+  const [confirmBrowserSwitch, setConfirmBrowserSwitch] = useState(false);
 
   const [timeline, setTimeline] = useState<TimelineEntry[]>(() => {
     try {
@@ -746,16 +756,18 @@ export default function AdminPage() {
   const [keyMsg, setKeyMsg] = useState("");
 
   useEffect(() => {
-    // 1. Check local storage & IndexedDB first
+    // 1. Check local storage (and IndexedDB only in browser storage mode)
     const p = localStorage.getItem("jee_profile_pic");
     if (p) setAccPic(p);
 
-    idbGet("jee_profile_pic").then((pic: any) => {
-      if (pic && typeof pic === "string") {
-        setAccPic(pic);
-        try { localStorage.setItem("jee_profile_pic", pic); } catch {}
-      }
-    }).catch(() => {});
+    if (storageMode === "browser") {
+      idbGet("jee_profile_pic").then((pic: any) => {
+        if (pic && typeof pic === "string") {
+          setAccPic(pic);
+          try { localStorage.setItem("jee_profile_pic", pic); } catch {}
+        }
+      }).catch(() => {});
+    }
 
     // 2. Check local user entry
     const storedUsers = JSON.parse(localStorage.getItem("jee_local_users") || "[]");
@@ -767,7 +779,7 @@ export default function AdminPage() {
       if (currentLocalUser.profilePic && !p) {
         setAccPic(currentLocalUser.profilePic);
         try { localStorage.setItem("jee_profile_pic", currentLocalUser.profilePic); } catch {}
-        idbSet("jee_profile_pic", currentLocalUser.profilePic);
+        if (storageMode === "browser") idbSet("jee_profile_pic", currentLocalUser.profilePic);
       }
     }
 
@@ -782,7 +794,7 @@ export default function AdminPage() {
           if (data.profilePic) {
             setAccPic(data.profilePic);
             try { localStorage.setItem("jee_profile_pic", data.profilePic); } catch {}
-            idbSet("jee_profile_pic", data.profilePic);
+            if (storageMode === "browser") idbSet("jee_profile_pic", data.profilePic);
           }
           if (data.openrouterApiKey && !openRouterKey) {
             setOpenRouterKey(data.openrouterApiKey);
@@ -791,7 +803,7 @@ export default function AdminPage() {
         }
       }).catch(() => {});
     }
-  }, [user]);
+  }, [user, storageMode]);
 
   const handlePicUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -826,14 +838,14 @@ export default function AdminPage() {
           try {
             localStorage.setItem("jee_profile_pic", compressed);
           } catch {}
-          idbSet("jee_profile_pic", compressed);
+          if (storageMode === "browser") idbSet("jee_profile_pic", compressed);
           window.dispatchEvent(new Event("storage"));
         } else {
           setAccPic(rawDataUrl);
           try {
             localStorage.setItem("jee_profile_pic", rawDataUrl);
           } catch {}
-          idbSet("jee_profile_pic", rawDataUrl);
+          if (storageMode === "browser") idbSet("jee_profile_pic", rawDataUrl);
           window.dispatchEvent(new Event("storage"));
         }
       };
@@ -842,7 +854,7 @@ export default function AdminPage() {
         try {
           localStorage.setItem("jee_profile_pic", rawDataUrl);
         } catch {}
-        idbSet("jee_profile_pic", rawDataUrl);
+        if (storageMode === "browser") idbSet("jee_profile_pic", rawDataUrl);
         window.dispatchEvent(new Event("storage"));
       };
       img.src = rawDataUrl;
@@ -938,7 +950,7 @@ export default function AdminPage() {
       // 1. Unconditionally persist profile picture and local user settings
       if (accPic) {
         try { localStorage.setItem("jee_profile_pic", accPic); } catch {}
-        await idbSet("jee_profile_pic", accPic);
+        if (storageMode === "browser") await idbSet("jee_profile_pic", accPic);
       }
       
       const storedUsers = JSON.parse(localStorage.getItem("jee_local_users") || "[]");
@@ -1292,10 +1304,17 @@ export default function AdminPage() {
     const zip = new JSZip();
     const backup: Record<string, any> = {};
 
-    // Collect all jee_ and pdf_anno_ keys from localStorage
+    // Collect all jee_ and pdf_anno_ keys from localStorage (excluding storage mode meta keys)
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key) continue;
+      if (
+        key === WORKSPACE_MODE_KEY ||
+        key === WORKSPACE_BYPASSED_KEY ||
+        key === "jee_workspace_handle"
+      ) {
+        continue;
+      }
       if (
         key.startsWith("jee_") ||
         key.startsWith("pdf_anno_") ||
@@ -1314,10 +1333,12 @@ export default function AdminPage() {
     // Include timeline from local state
     backup["jee_admin_timeline"] = timeline;
 
-    // ── Export IndexedDB & Workspace binary files ──────
+    // ── Export Workspace/IndexedDB binary files (strictly from active storage) ──────
     try {
-      const idbKeys = await idbGetAllKeys();
-      const mediaKeysToBackup = new Set<string>(idbKeys);
+      const activeKeys = await listMediaKeys();
+      const mediaKeysToBackup = new Set<string>(
+        activeKeys.filter((k) => !INTERNAL_IDB_KEYS.has(k)),
+      );
 
       const safeParse = (k: string) => {
         try { return JSON.parse(localStorage.getItem(k) || "null"); }
@@ -1389,7 +1410,7 @@ export default function AdminPage() {
           const mediaBuf = await readMediaAsArrayBuffer(key);
           if (mediaBuf) {
             buf = mediaBuf;
-          } else {
+          } else if (storageMode === "browser") {
             const value = await idbGet<ArrayBuffer | Blob>(key);
             if (value instanceof Blob) {
               buf = await value.arrayBuffer();
@@ -1438,7 +1459,7 @@ export default function AdminPage() {
     a.download = `jee_backup_${dateStr}.zip`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [timeline, user, readMediaAsArrayBuffer]);
+  }, [timeline, user, storageMode, readMediaAsArrayBuffer, listMediaKeys]);
 
   // ── Backup Import (ZIP) ──────────────────────────────────────────────────
   const RESTORE_CATEGORIES: { key: string; label: string; keys: string[] }[] = [
@@ -1730,7 +1751,9 @@ export default function AdminPage() {
     const currentCU = localStorage.getItem("jee_current_user");
     const currentLN = localStorage.getItem("jee_local_name");
     const currentSA = localStorage.getItem("jee_session_active");
-    const currentWH = localStorage.getItem("jee_workspace_handle"); 
+    const currentWH = localStorage.getItem("jee_workspace_handle");
+    const currentWM = localStorage.getItem(WORKSPACE_MODE_KEY);
+    const currentWB = localStorage.getItem(WORKSPACE_BYPASSED_KEY);
 
     const allowedKeys = new Set<string>(
       RESTORE_CATEGORIES.filter((c) =>
@@ -1741,24 +1764,35 @@ export default function AdminPage() {
 
     // 1. Restore Metadata (LocalStorage)
     for (const [key, value] of Object.entries(pendingRestore)) {
-      if (key === "_meta" || key === "_idb") continue;
+      if (
+        key === "_meta" ||
+        key === "_idb" ||
+        key === WORKSPACE_MODE_KEY ||
+        key === WORKSPACE_BYPASSED_KEY ||
+        key === "jee_workspace_handle"
+      ) {
+        continue;
+      }
       const isPdfAnno = key.startsWith("pdf_anno_") && restoreCategories.includes("pdf");
       if (!allowedKeys.has(key) && !isPdfAnno) continue;
       localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
       restoredCount++;
     }
 
-    // Restore current session after loop to prevent accidental logouts
+    // Restore current session & storage mode after loop to prevent accidental logouts or mode flips
     if (currentU) localStorage.setItem("user", currentU);
     if (currentCU) localStorage.setItem("jee_current_user", currentCU);
     if (currentLN) localStorage.setItem("jee_local_name", currentLN);
     if (currentSA) localStorage.setItem("jee_session_active", currentSA);
     if (currentWH) localStorage.setItem("jee_workspace_handle", currentWH);
+    if (currentWM) localStorage.setItem(WORKSPACE_MODE_KEY, currentWM);
+    if (currentWB) localStorage.setItem(WORKSPACE_BYPASSED_KEY, currentWB);
 
-    // 2. Restore Binary Files (IndexedDB via Workspace)
+    // 2. Restore Binary Files (strictly to active workspace / IndexedDB)
     if (pendingZip && pendingRestore["_idb"]) {
       const manifest = pendingRestore["_idb"] as any[];
       for (const entry of manifest) {
+        if (INTERNAL_IDB_KEYS.has(entry.key)) continue;
         const cat = idbKeyCategory(entry.key);
         if (cat && !restoreCategories.includes(cat)) continue;
         try {
@@ -1772,12 +1806,16 @@ export default function AdminPage() {
       }
     }
 
+    // 3. Flush restored data to jee-data.json BEFORE reloading so the folder never overwrites it back!
+    await flushToFolder();
+    sessionStorage.removeItem("jee_skip_goal_prompt");
+
     setPendingRestore(null);
     setPendingZip(null);
     setImportStatus("success");
     setImportMsg(`Restored ${restoredCount} items. Reloading…`);
-    setTimeout(() => window.location.reload(), 1500);
-  }, [pendingRestore, pendingZip, restoreCategories, writeMedia, idbKeyCategory, RESTORE_CATEGORIES]);
+    setTimeout(() => window.location.reload(), 1200);
+  }, [pendingRestore, pendingZip, restoreCategories, writeMedia, flushToFolder, idbKeyCategory, RESTORE_CATEGORIES]);
 
   const CHART_COLORS = [
     "#3B82F6",
@@ -2998,34 +3036,6 @@ export default function AdminPage() {
                 Import Backup ZIP
               </Button>
             </div>
-            
-            {/* Change Workspace Folder */}
-            {isSupported && (
-              <div className="bg-card border border-border rounded-2xl p-5 md:col-span-2 mt-4">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="p-2.5 bg-indigo-500/10 rounded-xl">
-                    <FolderPlus className="h-5 w-5 text-indigo-400" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-foreground">Local Workspace Folder</p>
-                    <p className="text-xs text-muted-foreground">Change your assigned storage folder on disk.</p>
-                  </div>
-                </div>
-                {workspaceName && (
-                  <div className="mb-4 p-2.5 bg-muted/30 rounded-lg border border-border/50 flex items-center gap-2 overflow-hidden">
-                    <span className="text-[10px] uppercase text-muted-foreground font-bold shrink-0">Current Location:</span>
-                    <span className="text-xs font-mono font-semibold text-primary truncate">...\{workspaceName}</span>
-                  </div>
-                )}
-                <Button onClick={async () => {
-                  await changeFolder();
-                  const handle: any = await idbGet("jee_workspace_handle");
-                  if (handle?.name) setWorkspaceName(handle.name);
-                }} className="w-full gap-2 text-sm" variant="outline">
-                  Choose New Local Folder
-                </Button>
-              </div>
-            )}
           </div>
         </Section>
 
@@ -3311,6 +3321,126 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </Section>
+
+        {/* ── Data Storage Location ── */}
+        <Section title="Data Storage" icon={HardDrive} delay={0.54}>
+          <div className="p-5 bg-card border border-border rounded-2xl space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={cn(
+                    "p-2.5 rounded-xl shrink-0",
+                    storageMode === "folder"
+                      ? "bg-indigo-500/10 text-indigo-400"
+                      : "bg-amber-500/10 text-amber-400"
+                  )}
+                >
+                  {storageMode === "folder" ? (
+                    <FolderOpen className="h-5 w-5" />
+                  ) : (
+                    <HardDrive className="h-5 w-5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-sm font-bold text-foreground">
+                      {storageMode === "folder"
+                        ? "Local Folder Storage"
+                        : "Browser Cache Storage"}
+                    </p>
+                    <span
+                      className={cn(
+                        "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border",
+                        storageMode === "folder"
+                          ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+                          : "bg-amber-500/10 text-amber-500 border-amber-500/30"
+                      )}
+                    >
+                      Active
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {storageMode === "folder"
+                      ? "All PDFs, videos, music, notes, and site data are saved inside your selected local folder."
+                      : "All data is currently saved in this browser's local storage & IndexedDB cache."}
+                  </p>
+                  {storageMode === "folder" && workspaceName && (
+                    <div className="mt-2.5 inline-flex items-center gap-2 px-3 py-1.5 bg-muted/40 rounded-lg border border-border/60 max-w-full">
+                      <span className="text-[10px] uppercase text-muted-foreground font-bold shrink-0">
+                        Folder:
+                      </span>
+                      <span className="text-xs font-mono font-semibold text-primary truncate">
+                        ...\{workspaceName}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isSupported ? (
+                  <>
+                    <Button
+                      onClick={() => void changeFolder()}
+                      variant={storageMode === "folder" ? "outline" : "default"}
+                      className="gap-2 text-xs font-semibold"
+                    >
+                      <FolderPlus className="h-4 w-4" />
+                      {storageMode === "folder"
+                        ? "Change Folder"
+                        : "Switch to Local Folder"}
+                    </Button>
+                    {storageMode === "folder" && !confirmBrowserSwitch && (
+                      <Button
+                        onClick={() => setConfirmBrowserSwitch(true)}
+                        variant="outline"
+                        className="gap-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        <HardDrive className="h-4 w-4" />
+                        Use Browser Cache
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground bg-muted/40 border border-border/60 px-3 py-1.5 rounded-lg">
+                    Local folders require Chrome / Edge desktop browser
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {storageMode === "folder" && confirmBrowserSwitch && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-foreground">
+                  Switch to Browser Cache? Your current folder{" "}
+                  <span className="font-mono font-semibold">{workspaceName}</span>{" "}
+                  will keep all of its data untouched, and the site will load only browser cache data.
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs"
+                    onClick={() => setConfirmBrowserSwitch(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs bg-amber-600 hover:bg-amber-700 text-white"
+                    onClick={() => void switchToBrowserStorage()}
+                  >
+                    Confirm Switch
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <p className="text-[11px] text-muted-foreground border-t border-border/50 pt-3">
+              Switching folders keeps every folder completely isolated — your previous folder&apos;s data stays inside that folder and is never copied into the new folder. A newly created empty folder will show no data until you add new data or import a backup ZIP above.
+            </p>
           </div>
         </Section>
 

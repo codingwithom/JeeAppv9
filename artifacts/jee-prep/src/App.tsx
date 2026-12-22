@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider, useAppContext } from "@/context/AppContext";
-import { WorkspaceProvider, useWorkspaceContext } from "@/context/WorkspaceContext";
+import { WorkspaceProvider, useWorkspaceContext, INTERNAL_IDB_KEYS, WORKSPACE_BYPASSED_KEY, WORKSPACE_MODE_KEY } from "@/context/WorkspaceContext";
 import { MusicProvider } from "@/context/MusicContext";
 import { StreakProvider, useStreakContext, formatDigitalClock } from "@/context/StreakContext";
 import { TagsProvider } from "@/context/TagsContext";
@@ -278,62 +278,50 @@ function TopBar() {
 }
 
 function AutoSyncWorkspace() {
-  const { writeMedia, readMediaAsArrayBuffer, isSupported } = useWorkspaceContext();
-  const initialized = useRef(false);
+  const { writeMedia, isSupported, storageMode } = useWorkspaceContext();
 
   useEffect(() => {
-    if (!isSupported) return;
-    const restore = async () => {
-      try {
-        const buf = await readMediaAsArrayBuffer("jee_workspace_metadata.json");
-        if (buf) {
-          const text = new TextDecoder().decode(buf);
-          const data = JSON.parse(text);
-          const needsRestore = !localStorage.getItem("jee_restored_metadata") && !localStorage.getItem("jee_tasks");
-          if (needsRestore && data.localStorage) {
-             for (const [k, v] of Object.entries(data.localStorage)) {
-               localStorage.setItem(k, v as string);
-             }
-             if (data.idb) {
-               for (const [k, v] of Object.entries(data.idb)) {
-                 if (k !== "jee_workspace_handle") {
-                   await idbSet(k, v);
-                 }
-               }
-             }
-             localStorage.setItem("jee_restored_metadata", "true");
-             window.location.reload();
-             return;
-          }
-        }
-      } catch (e) {
-      }
-      initialized.current = true;
-    };
-    restore();
-  }, [isSupported, readMediaAsArrayBuffer]);
-
-  useEffect(() => {
-    if (!isSupported) return;
+    if (!isSupported || storageMode !== "folder") return;
     const interval = setInterval(async () => {
-      if (!initialized.current) return;
       try {
         const backup: any = { localStorage: {}, idb: {} };
+        let hasData = false;
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
-          if (key && (key.startsWith("jee_") || key.startsWith("pdf_anno_") || key === "theme" || key === "user" || key.startsWith("vid_"))) {
+          if (
+            key &&
+            key !== WORKSPACE_BYPASSED_KEY &&
+            key !== WORKSPACE_MODE_KEY &&
+            key !== "jee_workspace_handle" &&
+            (key.startsWith("jee_") || key.startsWith("pdf_anno_") || key === "theme" || key === "user" || key.startsWith("vid_"))
+          ) {
             backup.localStorage[key] = localStorage.getItem(key);
+            if (
+              key !== "user" &&
+              key !== "jee_user" &&
+              key !== "jee_current_user" &&
+              key !== "theme" &&
+              key !== "jee_theme" &&
+              key !== "jee_view_mode" &&
+              key !== "jee_pdf_view_mode" &&
+              key !== "jee_video_view_mode" &&
+              key !== "jee_saves_view_mode"
+            ) {
+              hasData = true;
+            }
           }
         }
+        if (!hasData) return;
+
         const idbKeys = await idbGetAllKeys();
         for (const key of idbKeys) {
-          if (key.startsWith("jee_") && key !== "jee_workspace_handle") {
-             backup.idb[key] = await idbGet(key);
+          if (key.startsWith("jee_") && !INTERNAL_IDB_KEYS.has(key)) {
+            backup.idb[key] = await idbGet(key);
           }
         }
         const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
         await writeMedia("jee_workspace_metadata.json", blob);
-        
+
         try {
           const savesDbStr = backup.localStorage["jee_saves_questions_v1"];
           if (savesDbStr) {
@@ -342,11 +330,10 @@ function AutoSyncWorkspace() {
             await writeMedia("SavesData_Readable.json", readableBlob);
           }
         } catch (e) {}
-      } catch (e) {
-      }
+      } catch (e) {}
     }, 60000);
     return () => clearInterval(interval);
-  }, [isSupported, writeMedia]);
+  }, [isSupported, storageMode, writeMedia]);
 
   return null;
 }

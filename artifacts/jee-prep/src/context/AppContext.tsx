@@ -157,13 +157,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const selectGoal = (goal: SelectedGoal | null) => {
+    if (goal) {
+      try {
+        sessionStorage.removeItem("jee_skip_goal_prompt");
+      } catch {}
+    }
     setSelectedGoal(goal);
   };
 
   // Auto-open goal selection for logged-in users without a goal
+  // (skipped right after switching to an empty folder/storage so user can inspect or import a backup)
   useEffect(() => {
     if (user && !selectedGoal) {
-      setGoalSelectionOpen(true);
+      const skip = sessionStorage.getItem("jee_skip_goal_prompt") === "true";
+      if (!skip) {
+        setGoalSelectionOpen(true);
+      }
     }
   }, [user, selectedGoal]);
 

@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { idbGet } from "@/lib/idb";
+import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { Input } from "@/components/ui/input";
 import { useLockdown } from "@/context/LockdownContext";
 import { preloadRoute } from "@/App";
@@ -246,29 +247,34 @@ export function Sidebar() {
   const { theme, toggleTheme, logout, selectedGoal } = useAppContext();
   const [collapsed, setCollapsed] = useState(false);
   const { isActive: isLockdownActive } = useLockdown();
+  const { storageMode } = useWorkspaceContext();
   const [lockdownPanelOpen, setLockdownPanelOpen] = useState(false);
   const [profilePic, setProfilePic] = useState(() => localStorage.getItem("jee_profile_pic") || "");
 
   useEffect(() => {
-    idbGet("jee_profile_pic").then((pic: any) => {
-      if (pic && typeof pic === "string") {
-        setProfilePic(pic);
-      }
-    }).catch(() => {});
+    if (storageMode === "browser") {
+      idbGet("jee_profile_pic").then((pic: any) => {
+        if (pic && typeof pic === "string") {
+          setProfilePic(pic);
+        }
+      }).catch(() => {});
+    }
 
     const handleStorage = () => {
       const p = localStorage.getItem("jee_profile_pic") || "";
       if (p) {
         setProfilePic(p);
-      } else {
+      } else if (storageMode === "browser") {
         idbGet("jee_profile_pic").then((pic: any) => {
           if (pic && typeof pic === "string") setProfilePic(pic);
         }).catch(() => {});
+      } else {
+        setProfilePic("");
       }
     };
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  }, [storageMode]);
 
   useEffect(() => {
     const handleResize = () => {

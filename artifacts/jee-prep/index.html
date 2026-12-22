@@ -36,29 +36,42 @@
     </script>
     
     <!-- SEO Meta Tags -->
-    <meta name="description" content="StudE is the ultimate preparation app for all kind of preparation(JEE,NEET,UPSE,Boards,GATE and many more) study network by OM. Access advanced study tools, real-time analytics, Creat AI Based quizzes, and interactive AI learning." />
-    <meta name="keywords" content="StudE, stude.is-best.net, omnetwork.in, OM Network, OM APP, JEE Prep App, StudE App, StudE website, JEE prep app, JEE mains prep, JEE advanced preparation, study platform, OM app" />
+    <meta name="description" content="StudE is the ultimate preparation app for all kind of preparation (JEE, NEET, UPSC, Boards, GATE and many more) study network by OM. Access advanced study tools, real-time analytics, create AI-based quizzes, and interactive AI learning." />
+    <meta name="keywords" content="StudE, OM Network, OM APP, JEE Prep App, StudE App, StudE website, JEE mains prep, JEE advanced preparation, study platform" />
     <meta name="author" content="OM Kumar" />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://stude.is-best.net/" />
+    <link rel="canonical" id="dynamic-canonical" />
     
     <!-- Open Graph / WhatsApp / Facebook Link Previews -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://stude.is-best.net/" />
+    <meta property="og:url" id="dynamic-og-url" content="" />
     <meta property="og:title" content="StudE | AI Powered Prep Hub" />
     <meta property="og:description" content="Boost your preparation with StudE. Daily practice, AI-powered insights, and curated material. Built by OM." />
     <meta property="og:image" content="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/logo.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="512" />
     <meta property="og:image:height" content="512" />
-    <meta property="og:site_name" content="StudE | stude.is-best.net &amp; omnetwork.in" />
+    <meta property="og:site_name" content="StudE | AI Powered Prep Hub" />
     
     <!-- Twitter -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:url" content="https://stude.is-best.net/" />
+    <meta name="twitter:url" id="dynamic-twitter-url" content="" />
     <meta name="twitter:title" content="StudE | AI Powered Prep Hub" />
     <meta name="twitter:description" content="Boost your preparation with StudE. Daily practice, AI-powered insights, and curated material. Built by OM." />
     <meta name="twitter:image" content="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/logo.png" />
+    <script>
+      (function() {
+        try {
+          var url = window.location.origin + window.location.pathname;
+          var c = document.getElementById("dynamic-canonical");
+          var o = document.getElementById("dynamic-og-url");
+          var t = document.getElementById("dynamic-twitter-url");
+          if (c) c.setAttribute("href", url);
+          if (o) o.setAttribute("content", url);
+          if (t) t.setAttribute("content", url);
+        } catch(e) {}
+      })();
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

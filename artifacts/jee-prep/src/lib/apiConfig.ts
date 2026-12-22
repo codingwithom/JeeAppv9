@@ -1,6 +1,7 @@
 /**
  * API Configuration & Fetch Interceptor
- * Ensures all API calls work seamlessly across stude.is-best.net, omnetwork.in, and local environments.
+ * Works seamlessly on ANY domain, subdomain, or subpath (root, /v4/, /app/, etc.),
+ * as well as local development environments.
  */
 
 export function getBackendBaseUrl(): string {
@@ -31,6 +32,7 @@ export function getBackendBaseUrl(): string {
       const parsed = new URL(savedOverride.trim());
       const host = parsed.hostname.toLowerCase();
       const isAllowedHost =
+        host === window.location.hostname.toLowerCase() ||
         host === "apis.stude.workers.dev" ||
         host.endsWith(".stude.workers.dev") ||
         host.endsWith(".stude.is-best.net") ||
@@ -79,8 +81,8 @@ export function getBackendBaseUrl(): string {
 
 /**
  * Initializes global fetch interception for relative `/api/*` endpoints.
- * When running on a static domain like stude.is-best.net, automatically redirects
- * `/api/` calls to the live backend server while preserving CORS credentials.
+ * Works on ANY domain and ANY subpath (e.g. `/`, `/v4/`, `/my/app/`) by
+ * stripping the host subpath prefix before routing `/api/` calls to the backend.
  */
 export function setupApiInterceptors() {
   if (typeof window === "undefined" || (window as any).__api_interceptors_initialized) return;
@@ -118,9 +120,10 @@ export function setupApiInterceptors() {
         if (!pathPart.startsWith("/")) {
           pathPart = `/${pathPart.replace(/^\.?\//, "")}`;
         }
-        // Normalize /v4/api/ to /api/ if needed
-        if (pathPart.startsWith("/v4/api/")) {
-          pathPart = pathPart.replace("/v4/api/", "/api/");
+        // Strip any hosting subpath prefix (e.g. /v4/api/, /study/app/api/) -> /api/
+        const apiIdx = pathPart.indexOf("/api/");
+        if (apiIdx > 0) {
+          pathPart = pathPart.slice(apiIdx);
         }
         const fullUrl = `${backendBase}${pathPart}`;
         if (typeof input === "string" || input instanceof URL) {

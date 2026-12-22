@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>StudE | AI Powered Prep Hub</title>
+    <link rel="icon" type="image/png" href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/favicon.png" />
+    <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/logo.png" />
+    <link rel="manifest" href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/manifest.json" />
+    
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem("jee_theme") || localStorage.getItem("theme");
+          var theme = null;
+          if (saved) {
+            try { theme = JSON.parse(saved); } catch(e) { theme = saved; }
+          }
+          if (theme !== "dark" && theme !== "light") {
+            if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+              theme = "dark";
+            } else {
+              theme = "light";
+            }
+          }
+          if (theme === "dark") {
+            document.documentElement.classList.add("dark");
+            document.documentElement.classList.remove("light");
+          } else {
+            document.documentElement.classList.add("light");
+            document.documentElement.classList.remove("dark");
+          }
+        } catch(e) {}
+      })();
+    </script>
+    
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="StudE is the ultimate preparation app for all kind of preparation (JEE, NEET, UPSC, Boards, GATE and many more) study network by OM. Access advanced study tools, real-time analytics, create AI-based quizzes, and interactive AI learning." />
+    <meta name="keywords" content="StudE, OM Network, OM APP, JEE Prep App, StudE App, StudE website, JEE mains prep, JEE advanced preparation, study platform" />
+    <meta name="author" content="OM Kumar" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" id="dynamic-canonical" />
+    
+    <!-- Open Graph / WhatsApp / Facebook Link Previews -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" id="dynamic-og-url" content="" />
+    <meta property="og:title" content="StudE | AI Powered Prep Hub" />
+    <meta property="og:description" content="Boost your preparation with StudE. Daily practice, AI-powered insights, and curated material. Built by OM." />
+    <meta property="og:image" content="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/logo.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:site_name" content="StudE | AI Powered Prep Hub" />
+    
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:url" id="dynamic-twitter-url" content="" />
+    <meta name="twitter:title" content="StudE | AI Powered Prep Hub" />
+    <meta name="twitter:description" content="Boost your preparation with StudE. Daily practice, AI-powered insights, and curated material. Built by OM." />
+    <meta name="twitter:image" content="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/logo.png" />
+    <script>
+      (function() {
+        try {
+          var url = window.location.origin + window.location.pathname;
+          var c = document.getElementById("dynamic-canonical");
+          var o = document.getElementById("dynamic-og-url");
+          var t = document.getElementById("dynamic-twitter-url");
+          if (c) c.setAttribute("href", url);
+          if (o) o.setAttribute("content", url);
+          if (t) t.setAttribute("content", url);
+        } catch(e) {}
+      })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <script type="module" crossorigin src="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/index-DZTOByTx.js"></script>
+    <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/vendor-charts-Du7SI2xx.js">
+    <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/vendor-firebase-C_hAKoH5.js">
+    <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/index-CO0JxjeF.css">
+  </head>
+  <body>
+    <script>
+      window.MathJax = {
+        tex: {
+          inlineMath: [['$', '$'], ['\\(', '\\)']],
+          displayMath: [['$$', '$$'], ['\\[', '\\]']]
+        },
+        svg: {
+          fontCache: 'global'
+        },
+        startup: {
+          typeset: false
+        }
+      };
+    </script>
+    <script src="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/mathjax/tex-svg.js" defer></script>
+    <div id="root"></div>
+  </body>
+</html>

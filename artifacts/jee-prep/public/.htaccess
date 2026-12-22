@@ -1,6 +1,6 @@
 # ==============================================================================
-# StudE & OM Network Universal Apache / cPanel / InfinityFree Configuration
-# Works seamlessly on stude.is-best.net (root) and omnetwork.in (root or /v4/)
+# StudE Universal Apache / cPanel / InfinityFree Configuration
+# Works seamlessly on ANY domain, subdomain, or subpath (root, /v4/, /app/, etc.)
 # ==============================================================================
 
 # Block direct HTTP access to hidden files, logs, env files, and backup text files

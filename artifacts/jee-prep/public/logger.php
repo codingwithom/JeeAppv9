@@ -1,12 +1,9 @@
 <?php
-// Restricted CORS: only allow known origins or same-origin
+// Dynamic same-origin CORS: works on ANY domain/subdomain hosting this site
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$allowedOrigins = [
-    'https://stude.is-best.net',
-    'https://omnetwork.in',
-    'https://www.omnetwork.in',
-];
-if ($origin && in_array($origin, $allowedOrigins, true)) {
+$host = strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]);
+$originHost = $origin ? strtolower(parse_url($origin, PHP_URL_HOST) ?? '') : '';
+if ($origin && $originHost && $host && $originHost === $host) {
     header("Access-Control-Allow-Origin: $origin");
     header("Vary: Origin");
 }

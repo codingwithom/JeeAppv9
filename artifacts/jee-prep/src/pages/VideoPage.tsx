@@ -7,6 +7,7 @@ import { useVideoContext, VideoMiniState } from "@/context/VideoContext";
 import { useAppContext } from "@/context/AppContext";
 import { useToast } from "@/hooks/use-toast";
 import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
+import { resolveYouTubeDirectStream } from "@/utils/streamResolver";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -1792,8 +1793,13 @@ export default function VideoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLeafId, videoSrc]);
 
-  // ── YouTube player init ───────────────────────────────────────────────────
+  // ── YouTube player init with automatic alternate-host & direct-MP4 fallback ──
+  const [ytHost, setYtHost] = useState<"https://www.youtube.com" | "https://www.youtube-nocookie.com">("https://www.youtube.com");
+  const ytTriedAltRef = useRef<Set<string>>(new Set());
+  const [ytEmbedBlocked, setYtEmbedBlocked] = useState<{ videoId: string; code?: number; tryingStream: boolean } | null>(null);
+
   useEffect(() => {
+    setYtEmbedBlocked(null);
     if (videoType !== "youtube" || !videoSrc) return;
     const videoId = getYouTubeId(videoSrc);
     if (!videoId) return;
@@ -1809,6 +1815,7 @@ export default function VideoPage() {
       }
 
       ytPlayerRef.current = new (window as any).YT.Player(ytDivRef.current, {
+        host: ytHost,
         videoId,
         playerVars: {
           autoplay: 0,
@@ -1821,11 +1828,15 @@ export default function VideoPage() {
           fs: 0,
           disablekb: 1,
           enablejsapi: 1,
-            playsinline: 1,
+          playsinline: 1,
           origin: window.location.origin,
         },
         events: {
           onReady: (e: any) => {
+            try {
+              const iframe = e.target.getIframe?.();
+              if (iframe) iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+            } catch {}
             setDuration(e.target.getDuration() || 0);
             e.target.setVolume(volumeObjRef.current * 100);
             if (mutedObjRef.current) e.target.mute();
@@ -1835,18 +1846,49 @@ export default function VideoPage() {
           },
           onStateChange: (e: any) => {
             const YT = (window as any).YT.PlayerState;
-            if (e.data === YT.PLAYING) setIsPlaying(true);
-            else if (e.data === YT.PAUSED || e.data === YT.ENDED)
+            if (e.data === YT.PLAYING) {
+              setYtEmbedBlocked(null);
+              setIsPlaying(true);
+              setDuration(e.target.getDuration() || 0);
+            } else if (e.data === YT.PAUSED || e.data === YT.ENDED) {
               setIsPlaying(false);
-            if (e.data === YT.PLAYING) setDuration(e.target.getDuration() || 0);
+            }
           },
-          onError: () => {
+          onError: async (ev: any) => {
+            if (cancelled) return;
+            const errCode = ev?.data;
             setIsPlaying(false);
-            toast({
-              title: "Video unavailable",
-              description: "This YouTube video cannot be embedded or failed to load. Try another link or open it on YouTube.",
-              variant: "destructive",
-            });
+            console.warn("[VideoPage] YouTube IFrame error:", errCode, videoId);
+
+            // Tier 1: retry once using alternate embed host (youtube-nocookie.com <-> youtube.com)
+            if (!ytTriedAltRef.current.has(videoId)) {
+              ytTriedAltRef.current.add(videoId);
+              setYtHost((prev) =>
+                prev === "https://www.youtube.com"
+                  ? "https://www.youtube-nocookie.com"
+                  : "https://www.youtube.com"
+              );
+              return;
+            }
+
+            // Tier 2: automatically try direct MP4 stream (Piped / Invidious / backend /api/video-stream)
+            setYtEmbedBlocked({ videoId, code: errCode, tryingStream: true });
+            const resolved = await resolveYouTubeDirectStream(videoId, "video");
+            if (cancelled) return;
+
+            if (resolved?.url) {
+              setYtEmbedBlocked(null);
+              setVideoType("html5");
+              setVideoSrc(resolved.url);
+              toast({
+                title: "Playing via direct stream",
+                description: "YouTube blocked embedding for this video, so we switched to direct playback automatically.",
+              });
+              return;
+            }
+
+            // Tier 3: show clean in-player action overlay
+            setYtEmbedBlocked({ videoId, code: errCode, tryingStream: false });
           },
         },
       });
@@ -1858,7 +1900,7 @@ export default function VideoPage() {
         ytPlayerRef.current = null;
       }
     };
-  }, [videoType, videoSrc]);
+  }, [videoType, videoSrc, ytHost, toast]);
 
   // ── Progress polling + save resume ────────────────────────────────────────
   useEffect(() => {
@@ -4071,6 +4113,69 @@ export default function VideoPage() {
                             background: "transparent",
                           }}
                         />
+                        {ytEmbedBlocked && (
+                          <div className="absolute inset-0 z-40 bg-black/90 flex flex-col items-center justify-center p-6 text-center gap-3">
+                            {ytEmbedBlocked.tryingStream ? (
+                              <>
+                                <Loader2 className="h-8 w-8 text-primary animate-spin" />
+                                <p className="text-sm font-semibold text-white">
+                                  Switching to direct stream…
+                                </p>
+                                <p className="text-xs text-white/60 max-w-sm">
+                                  YouTube restricted embedding for this video (code {ytEmbedBlocked.code ?? "restricted"}). Trying direct playback automatically.
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <Youtube className="h-9 w-9 text-red-400" />
+                                <p className="text-sm font-bold text-white">
+                                  YouTube blocks embedded playback for this video
+                                </p>
+                                <p className="text-xs text-white/65 max-w-md">
+                                  The video owner disabled playback on external websites (Error {ytEmbedBlocked.code ?? 150}) and no public direct stream mirror returned a playable MP4 right now.
+                                </p>
+                                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                                  <Button
+                                    size="sm"
+                                    className="gap-1.5 text-xs"
+                                    onClick={async () => {
+                                      setYtEmbedBlocked((p) => (p ? { ...p, tryingStream: true } : p));
+                                      const resolved = await resolveYouTubeDirectStream(ytEmbedBlocked.videoId, "video");
+                                      if (resolved?.url) {
+                                        setYtEmbedBlocked(null);
+                                        setVideoType("html5");
+                                        setVideoSrc(resolved.url);
+                                      } else {
+                                        setYtEmbedBlocked((p) => (p ? { ...p, tryingStream: false } : p));
+                                        toast({
+                                          title: "Direct stream unavailable",
+                                          description: "No mirror returned a playable stream for this video.",
+                                          variant: "destructive",
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    Retry Direct Stream
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="gap-1.5 text-xs"
+                                    onClick={() =>
+                                      window.open(
+                                        `https://www.youtube.com/watch?v=${ytEmbedBlocked.videoId}`,
+                                        "_blank",
+                                        "noopener,noreferrer",
+                                      )
+                                    }
+                                  >
+                                    Open on YouTube
+                                  </Button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

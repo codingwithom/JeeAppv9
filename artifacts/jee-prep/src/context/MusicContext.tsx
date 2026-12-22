@@ -3,6 +3,9 @@ import { idbSet, idbGet } from "@/lib/idb";
 import { loadYouTubeApi } from "@/lib/youtube-api";
 import { useWorkspaceContext } from "./WorkspaceContext";
 import { getInvidiousInstances, getPipedInstances } from "@/utils/youtube";
+import { resolveYouTubeDirectStream } from "@/utils/streamResolver";
+import { getBackendBaseUrl } from "@/lib/apiConfig";
+import { toast } from "@/hooks/use-toast";
 
 export interface Song {
   id: string;
@@ -72,10 +75,15 @@ function loadPlaylistsFromStorage(): Playlist[] {
 }
 
 function resolveUrl(url: string): string {
+  const base = getBackendBaseUrl();
   if (url.startsWith("yt:")) {
     const videoId = url.slice(3);
     const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    return `/api/stream?url=${encodeURIComponent(ytUrl)}`;
+    const path = `/api/stream?url=${encodeURIComponent(ytUrl)}`;
+    return base ? `${base}${path}` : path;
+  }
+  if (url.startsWith("/api/")) {
+    return base ? `${base}${url}` : url;
   }
   return url;
 }
@@ -386,14 +394,60 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { handleSongEndRef.current = handleSongEnd; }, [handleSongEnd]);
 
-  // ── YouTube IFrame helpers ────────────────────────────────────────────────
-  const playYouTubeSong = useCallback(async (videoId: string) => {
+  // ── YouTube IFrame helpers (with multi-host + direct-stream fallback) ────
+  const ytHostRef = useRef<"https://www.youtube.com" | "https://www.youtube-nocookie.com">("https://www.youtube.com");
+  const ytTriedAltHostRef = useRef<Set<string>>(new Set());
+
+  const playYouTubeDirectFallback = useCallback(async (videoId: string, reqId: number) => {
+    if (!audioRef.current) return;
+    toast({
+      title: "Switching to direct audio stream…",
+      description: "YouTube restricted embedded playback for this video.",
+    });
+    const resolved = await resolveYouTubeDirectStream(videoId, "audio");
+    if (reqId !== playRequestIdRef.current || !audioRef.current) return;
+
+    if (resolved?.url) {
+      isYtModeRef.current = false;
+      audioRef.current.src = resolved.url;
+      try {
+        await audioRef.current.play();
+        setIsPlaying(true);
+        return;
+      } catch {}
+    }
+
+    // Final attempt: backend /api/stream using full backend base URL
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const backendStream = resolveUrl(`/api/stream?url=${encodeURIComponent(ytUrl)}`);
+    if (!resolved || resolved.url !== backendStream) {
+      isYtModeRef.current = false;
+      audioRef.current.src = backendStream;
+      try {
+        await audioRef.current.play();
+        setIsPlaying(true);
+        return;
+      } catch {}
+    }
+
+    setIsPlaying(false);
+    toast({
+      title: "Cannot play this YouTube video here",
+      description: "YouTube blocks embedding & external streaming on this copyrighted upload. Try adding a lyric/audio upload of the same song.",
+      variant: "destructive",
+    });
+  }, []);
+
+  const playYouTubeSong = useCallback(async (videoId: string, forceHost?: "https://www.youtube.com" | "https://www.youtube-nocookie.com") => {
+    const reqId = playRequestIdRef.current;
     try {
       await loadYouTubeApi();
       const YT = (window as any).YT;
-      if (!YT?.Player) return;
+      if (!YT?.Player) {
+        void playYouTubeDirectFallback(videoId, reqId);
+        return;
+      }
 
-      // Stop HTML5 progress
       if (ytProgressIntervalRef.current) {
         clearInterval(ytProgressIntervalRef.current);
         ytProgressIntervalRef.current = null;
@@ -413,8 +467,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               }
             }
           } catch {}
-        }, 200);
+        }, 250);
       };
+
+      const desiredHost = forceHost || ytHostRef.current;
+
+      // Recreate player if host changed so fallback to youtube-nocookie.com actually switches host
+      if (forceHost && ytPlayerRef.current) {
+        try { ytPlayerRef.current.destroy(); } catch {}
+        ytPlayerRef.current = null;
+      }
 
       if (ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === "function") {
         ytPlayerRef.current.loadVideoById(videoId);
@@ -424,15 +486,32 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (!ytDivRef.current) return;
+      if (!ytDivRef.current) {
+        void playYouTubeDirectFallback(videoId, reqId);
+        return;
+      }
 
+      ytHostRef.current = desiredHost;
       ytPlayerRef.current = new YT.Player(ytDivRef.current, {
-        height: "1",
-        width: "1",
+        host: desiredHost,
+        height: "200",
+        width: "200",
         videoId,
-        playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0, iv_load_policy: 3 },
+        playerVars: {
+          autoplay: 1,
+          controls: 0,
+          playsinline: 1,
+          rel: 0,
+          iv_load_policy: 3,
+          enablejsapi: 1,
+          origin: window.location.origin,
+        },
         events: {
           onReady: (e: any) => {
+            try {
+              const iframe = e.target.getIframe?.();
+              if (iframe) iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+            } catch {}
             e.target.setVolume(Math.round(volumeRef.current * 100));
             if (isMutedRef.current) e.target.mute();
             e.target.playVideo();
@@ -464,29 +543,36 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               }
             }
           },
-          onError: () => {
+          onError: (ev: any) => {
             if (ytProgressIntervalRef.current) {
               clearInterval(ytProgressIntervalRef.current);
               ytProgressIntervalRef.current = null;
             }
-            // Automatic fallback to /api/stream proxy when YouTube IFrame blocks embedding (codes 101/150/etc.)
-            if (audioRef.current && videoId) {
-              const fallbackStream = resolveUrl(`/api/stream?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`);
-              isYtModeRef.current = false;
-              audioRef.current.src = fallbackStream;
-              audioRef.current.play()
-                .then(() => setIsPlaying(true))
-                .catch(() => setIsPlaying(false));
-            } else {
-              setIsPlaying(false);
+            const activeVid = currentSongRef.current ? getYouTubeId(currentSongRef.current) : videoId;
+            const targetVid = activeVid || videoId;
+            console.warn("[MusicContext] YouTube IFrame error code:", ev?.data, "for", targetVid);
+
+            // Tier 1: retry with alternate YouTube embed host once
+            const altHost: "https://www.youtube.com" | "https://www.youtube-nocookie.com" =
+              ytHostRef.current === "https://www.youtube.com"
+                ? "https://www.youtube-nocookie.com"
+                : "https://www.youtube.com";
+            if (!ytTriedAltHostRef.current.has(targetVid)) {
+              ytTriedAltHostRef.current.add(targetVid);
+              void playYouTubeSong(targetVid, altHost);
+              return;
             }
+
+            // Tier 2: fall back to direct audio stream (Piped / Invidious / full backend URL)
+            void playYouTubeDirectFallback(targetVid, playRequestIdRef.current);
           },
         },
       });
     } catch (err) {
       console.error("YouTube IFrame error:", err);
+      void playYouTubeDirectFallback(videoId, reqId);
     }
-  }, []);
+  }, [playYouTubeDirectFallback]);
 
   // Keep a ref to playSong so handleSongEnd can call the latest version
   const playSongRef = useRef<(song: Song, playlistId?: string) => void>(() => {});
@@ -992,21 +1078,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
-      {/* Hidden div for YouTube IFrame music player */}
+      {/* Hidden container for YouTube IFrame music player (200x200 keeps YouTube active in Chromium) */}
       <div
-        ref={ytDivRef}
-        id="jee-yt-music-player"
         style={{
           position: "fixed",
-          width: "1px",
-          height: "1px",
-          top: "-100px",
-          left: "-100px",
-          opacity: 0,
+          width: "200px",
+          height: "200px",
+          bottom: "0px",
+          right: "0px",
+          opacity: 0.01,
           pointerEvents: "none",
           zIndex: -1,
+          overflow: "hidden",
         }}
-      />
+      >
+        <div ref={ytDivRef} id="jee-yt-music-player" />
+      </div>
     </MusicContext.Provider>
   );
 }

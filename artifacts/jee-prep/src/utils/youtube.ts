@@ -11,9 +11,9 @@ export interface InvidiousInstanceInfo {
 }
 
 const FALLBACK_INVIDIOUS = [
-  "https://invidious.f5.si",
-  "https://inv.thepixora.com",
   "https://invidious.nerdvpn.de",
+  "https://invidious.f5.si",
+  "https://invidious.tiekoetter.com",
   "https://invidious.jing.rocks",
   "https://vid.puffyan.us",
   "https://invidious.privacydev.net",
@@ -23,10 +23,9 @@ const FALLBACK_INVIDIOUS = [
 ];
 
 const FALLBACK_PIPED = [
-  "https://pipedapi.kavin.rocks",
+  "https://api.piped.private.coffee",
   "https://pipedapi.smnz.de",
   "https://piped-api.lunar.icu",
-  "https://pipedapi.adminforge.de",
   "https://pipedapi.tokhmi.xyz"
 ];
 

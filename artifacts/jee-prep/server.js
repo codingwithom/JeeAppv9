@@ -3500,6 +3500,61 @@ app.get("/api/stream", async (req, res) => {
   }
 });
 
+// 5.1 Stream muxed MP4 video (fallback for YouTube videos that disable IFrame embedding)
+app.get("/api/video-stream", async (req, res) => {
+  const url = ((req.query.url) || "").trim();
+  if (!url) { res.status(400).json({ error: "url param required" }); return; }
+
+  const videoId = extractVideoId(url);
+  if (!videoId || !YT_VIDEO_ID_RE.test(videoId)) {
+    res.status(400).json({ error: "Unsupported or invalid YouTube video URL" });
+    return;
+  }
+
+  const safeUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const ytdlp = spawn("yt-dlp", [
+    "-f", "best[ext=mp4]/best",
+    "--no-playlist",
+    "--quiet",
+    "--no-warnings",
+    "-o", "-",
+    "--",
+    safeUrl,
+  ]);
+
+  let headersSent = false;
+  let clientClosed = false;
+  req.on("close", () => {
+    clientClosed = true;
+    try { ytdlp.kill("SIGKILL"); } catch {}
+  });
+
+  ytdlp.stderr.on("data", () => {});
+  ytdlp.stdout.on("data", (chunk) => {
+    if (!headersSent && !clientClosed && !res.destroyed) {
+      headersSent = true;
+      res.setHeader("Content-Type", "video/mp4");
+      res.setHeader("Cache-Control", "no-store");
+    }
+    if (!clientClosed && !res.destroyed && !res.writableEnded) {
+      res.write(chunk);
+    }
+  });
+  ytdlp.on("close", (code) => {
+    if (!headersSent && !res.headersSent && !res.destroyed) {
+      res.status(code === 0 ? 404 : 500).json({ error: "Video stream unavailable" });
+    }
+    if (!res.destroyed && !res.writableEnded) res.end();
+  });
+  ytdlp.on("error", () => {
+    if (!headersSent && !res.headersSent && !res.destroyed) {
+      res.status(500).json({ error: "Video streaming backend unavailable" });
+    } else if (!res.destroyed && !res.writableEnded) {
+      res.end();
+    }
+  });
+});
+
 // 5.5. Text to Speech Endpoint (Microsoft Edge Neural Voices)
 app.post("/api/tts", async (req, res) => {
   const { text, gender } = req.body || {};

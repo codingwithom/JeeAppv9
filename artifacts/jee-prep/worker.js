@@ -2545,17 +2545,43 @@ export default {
       }
     }
 
-    // 11. Media Stream Proxy (multi-mirror fallback for reliability)
-    if (pathname === "/api/stream") {
+    // 11. Media Stream Proxy (Piped + multi-mirror fallback for reliability)
+    if (pathname === "/api/stream" || pathname === "/api/video-stream") {
       const targetUrl = (url.searchParams.get("url") || "").trim();
       if (!targetUrl) return jsonResponse({ error: "url param required" }, 400);
+      const isVideo = pathname === "/api/video-stream";
       const vId = extractVideoId(targetUrl);
       if (vId && YT_VIDEO_ID_RE.test(vId)) {
+        // Primary: Piped streams API (returns live playable audio/muxed MP4 URLs)
+        try {
+          const pRes = await fetch(`https://api.piped.private.coffee/streams/${encodeURIComponent(vId)}`, {
+            signal: AbortSignal.timeout(4500),
+          });
+          if (pRes.ok) {
+            const pData = await pRes.json();
+            if (isVideo) {
+              const muxed = (Array.isArray(pData?.videoStreams) ? pData.videoStreams : [])
+                .filter(v => !v?.videoOnly && v?.url && String(v?.mimeType || "").includes("mp4"))
+                .sort((a, b) => (parseInt(b?.quality || "0", 10) || 0) - (parseInt(a?.quality || "0", 10) || 0));
+              if (muxed[0]?.url) return Response.redirect(muxed[0].url, 302);
+            } else {
+              const audio = (Array.isArray(pData?.audioStreams) ? pData.audioStreams : [])
+                .filter(a => a?.url)
+                .sort((a, b) => (Number(b?.bitrate) || 0) - (Number(a?.bitrate) || 0));
+              if (audio[0]?.url) return Response.redirect(audio[0].url, 302);
+              const muxed = (Array.isArray(pData?.videoStreams) ? pData.videoStreams : [])
+                .find(v => !v?.videoOnly && v?.url && String(v?.mimeType || "").includes("mp4"));
+              if (muxed?.url) return Response.redirect(muxed.url, 302);
+            }
+          }
+        } catch {}
+
+        // Secondary: Invidious mirrors
+        const itag = isVideo ? "18" : "140";
         const mirrors = [
-          `https://invidious.f5.si/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
-          `https://invidious.tiekoetter.com/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
-          `https://inv.thepixora.com/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
-          `https://invidious.nerdvpn.de/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
+          `https://invidious.nerdvpn.de/latest_version?id=${encodeURIComponent(vId)}&itag=${itag}`,
+          `https://invidious.f5.si/latest_version?id=${encodeURIComponent(vId)}&itag=${itag}`,
+          `https://invidious.tiekoetter.com/latest_version?id=${encodeURIComponent(vId)}&itag=${itag}`,
         ];
         for (const streamUrl of mirrors) {
           try {
@@ -2565,8 +2591,7 @@ export default {
             }
           } catch {}
         }
-        // Fallback redirect to first mirror if HEAD probes are blocked
-        return Response.redirect(mirrors[0], 302);
+        return jsonResponse({ error: "No playable direct stream found for this video" }, 404);
       }
       return jsonResponse({ error: "Unable to resolve stream source" }, 400);
     }

@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import { useLocation } from "wouter";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useAppContext } from "@/context/AppContext";
 import { TodoSystem, useTodoStats } from "@/components/TodoSystem";
@@ -9,26 +8,11 @@ import { StreakCard } from "@/components/StreakCard";
 import { TimeManagementWidget } from "@/components/TimeManagementWidget";
 import { ResizableSection } from "@/components/ResizableSection";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  ListChecks,
-  Lock,
-  Pencil,
-  Check,
-  Sparkles,
-  FileText,
-  Video,
-  Music,
-  BrainCircuit,
-  HelpCircle,
-  Bookmark,
-  Flame,
-  ArrowUpRight,
-} from "lucide-react";
+import { ListChecks, Lock, Pencil, Check, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useLockdown } from "@/context/LockdownContext";
-import { preloadRoute } from "@/App";
 
 function TodoTrackerCard() {
   const { totalCompleted, totalTasks, pct } = useTodoStats();
@@ -159,8 +143,6 @@ function CountdownTimer() {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
   const prevGoalRef = useRef<string | null>(selectedGoal?.displayName ?? null);
 
-  // Only reset countdown target date when the user ACTUALLY changes their goal
-  // (previously fired on every remount, wiping out the user's custom target date!)
   useEffect(() => {
     const currName = selectedGoal?.displayName ?? null;
     if (prevGoalRef.current !== null && currName !== prevGoalRef.current) {
@@ -257,19 +239,8 @@ function CountdownTimer() {
   );
 }
 
-const QUICK_LINKS = [
-  { label: "AI Studio", path: "/quiz", icon: BrainCircuit, color: "text-violet-500 bg-violet-500/10 border-violet-500/20" },
-  { label: "PDF Notes", path: "/pdf", icon: FileText, color: "text-blue-500 bg-blue-500/10 border-blue-500/20" },
-  { label: "Videos", path: "/video", icon: Video, color: "text-rose-500 bg-rose-500/10 border-rose-500/20" },
-  { label: "Music", path: "/music", icon: Music, color: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20" },
-  { label: "PYQs", path: "/others/questions", icon: HelpCircle, color: "text-amber-500 bg-amber-500/10 border-amber-500/20" },
-  { label: "Saves", path: "/saves", icon: Bookmark, color: "text-cyan-500 bg-cyan-500/10 border-cyan-500/20" },
-  { label: "PW Live", path: "/others/pw", icon: Flame, color: "text-orange-500 bg-orange-500/10 border-orange-500/20" },
-];
-
 export default function HomePage() {
   const { user } = useAppContext();
-  const [, navigate] = useLocation();
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -287,40 +258,18 @@ export default function HomePage() {
       transition={{ duration: 0.3, ease: "easeOut" }}
       className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto pb-32 space-y-5"
     >
-      {/* ── Upgraded Studio Hero Header ── */}
-      <header className="studio-card studio-mesh-bg p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 overflow-hidden">
-        <div className="space-y-1.5 relative z-10">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-[11px] font-semibold">
-            <Sparkles className="h-3 w-3" />
-            <span>{dateStr}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl xl:text-4xl font-extrabold font-display text-foreground tracking-tight leading-tight">
-            {greeting}, <span className="text-primary">{user}</span>
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Stay sharp. Deep focus beats long hours every single day.
-          </p>
+      {/* ── Clean Studio Header ── */}
+      <header className="pt-1 space-y-1.5">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-[11px] font-semibold">
+          <Sparkles className="h-3 w-3" />
+          <span>{dateStr}</span>
         </div>
-
-        {/* Quick-Launch Study Dock */}
-        <div className="flex flex-wrap gap-2 relative z-10">
-          {QUICK_LINKS.map((item) => (
-            <motion.button
-              key={item.path}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.96 }}
-              onMouseEnter={() => preloadRoute(item.path)}
-              onClick={() => navigate(item.path)}
-              className="group flex items-center gap-2 px-3 py-2 rounded-xl bg-background/70 hover:bg-background border border-border hover:border-primary/40 text-xs font-semibold text-foreground transition-colors shadow-xs cursor-pointer"
-            >
-              <span className={`p-1 rounded-lg border ${item.color}`}>
-                <item.icon className="h-3.5 w-3.5" />
-              </span>
-              <span>{item.label}</span>
-              <ArrowUpRight className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity -ml-1" />
-            </motion.button>
-          ))}
-        </div>
+        <h1 className="text-2xl sm:text-3xl xl:text-4xl font-extrabold font-display text-foreground tracking-tight leading-tight">
+          {greeting}, <span className="text-primary">{user}</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Stay sharp. Deep focus beats long hours every single day.
+        </p>
       </header>
 
       {/* ── Countdown ── full width ── */}

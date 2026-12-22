@@ -171,13 +171,20 @@ function VolumeControl({ isDark }: { isDark: boolean }) {
     e.preventDefault();
   };
 
+  const applyVolRef = useRef(applyVol);
+  applyVolRef.current = applyVol;
+  const posToVolRef = useRef(posToVol);
+  posToVolRef.current = posToVol;
+
   useEffect(() => {
-    const onMove = (e: MouseEvent) => { if (dragging.current) applyVol(posToVol(e.clientX)); };
+    const onMove = (e: MouseEvent) => {
+      if (dragging.current) applyVolRef.current(posToVolRef.current(e.clientX));
+    };
     const onUp = () => { dragging.current = false; };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
-  }, [onChange]);
+  }, []);
 
   const onWheel = (e: React.WheelEvent) => {
     e.preventDefault();

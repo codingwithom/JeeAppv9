@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo, ReactNode } from "react";
 
 export interface StreakRecord {
   date: string;       // "2026-08-28"

@@ -166,7 +166,7 @@ function StatCard({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, duration: 0.4 }}
-      className="relative bg-card border border-border rounded-2xl p-5 overflow-hidden group hover:border-primary/40 transition-colors"
+      className="studio-card p-5 overflow-hidden group"
     >
       <div
         className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -217,10 +217,10 @@ function Section({
         <div className="p-1.5 bg-primary/10 rounded-lg">
           <Icon className="h-4 w-4 text-primary" />
         </div>
-        <h2 className="text-sm font-bold text-foreground uppercase tracking-wide">
+        <h2 className="text-xs font-extrabold font-display text-foreground uppercase tracking-widest">
           {title}
         </h2>
-        <div className="flex-1 h-px bg-border/60" />
+        <div className="flex-1 h-px bg-gradient-to-r from-border to-transparent" />
       </div>
       {children}
     </motion.div>
@@ -1865,9 +1865,8 @@ export default function AdminPage() {
       className="min-h-full bg-background overflow-y-auto"
     >
       {/* ── Hero header ── */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-primary/20 via-card to-background border-b border-border px-4 sm:px-6 md:px-8 py-4 sm:py-6 md:py-8">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_hsl(var(--primary)/0.15),_transparent_60%)]" />
-        <div className="absolute -top-10 -right-10 w-64 h-64 bg-primary/5 rounded-full blur-3xl" />
+      <div className="relative overflow-hidden studio-mesh-bg bg-card/60 border-b border-border px-4 sm:px-6 md:px-8 py-5 sm:py-7">
+        <div className="absolute -top-16 -right-16 w-72 h-72 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
         <motion.div
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
@@ -1884,8 +1883,8 @@ export default function AdminPage() {
                 <p className="text-xs text-primary font-semibold uppercase tracking-widest">
                   Admin Panel
                 </p>
-                <h1 className="text-xl sm:text-2xl font-black text-foreground leading-tight">
-                  Welcome Boss, {user} 👋
+                <h1 className="text-xl sm:text-2xl font-extrabold font-display text-foreground leading-tight tracking-tight">
+                  Welcome Boss, <span className="text-primary">{user}</span>
                 </h1>
               </div>
             </div>
@@ -1924,8 +1923,39 @@ export default function AdminPage() {
         </motion.div>
       </div>
 
-      <div className="px-6 py-6 space-y-8 max-w-7xl mx-auto">
+      {/* ── Sticky Quick-Jump Navigation Bar ── */}
+      <nav
+        aria-label="Admin sections"
+        className="sticky top-0 z-30 bg-background/85 backdrop-blur-md border-b border-border/70"
+      >
+        <div className="px-4 sm:px-6 py-2.5 max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto">
+          {[
+            { id: "admin-profile", label: "Profile" },
+            { id: "admin-overview", label: "Overview" },
+            { id: "admin-timeline", label: "Timeline" },
+            { id: "admin-backup", label: "Backup" },
+            { id: "admin-ai", label: "AI Engine" },
+            { id: "admin-prefs", label: "Preferences" },
+            { id: "admin-storage", label: "Data Storage" },
+            { id: "admin-account", label: "Logout" },
+          ].map((nav) => (
+            <button
+              key={nav.id}
+              type="button"
+              onClick={() => {
+                document.getElementById(nav.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              className="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/40 hover:bg-primary/10 hover:border-primary/30 border border-transparent transition-all cursor-pointer"
+            >
+              {nav.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <div className="px-4 sm:px-6 py-6 space-y-8 max-w-7xl mx-auto">
         {/* ── Account Configuration ── */}
+        <div id="admin-profile" className="scroll-mt-16">
         <Section title="Account Configuration" icon={User} delay={0.05}>
           <div className="bg-card border border-border rounded-2xl p-5 md:p-6">
             <div className="flex flex-col md:flex-row gap-8">
@@ -1987,6 +2017,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── Quick Stats Grid ── */}
+        </div>
+        <div id="admin-overview" className="scroll-mt-16">
         <Section title="Overview" icon={LayoutDashboard}>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
             <StatCard
@@ -2846,6 +2878,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── Timeline ── */}
+        </div>
+        <div id="admin-timeline" className="scroll-mt-16">
         <Section title="My JEE Journey Timeline" icon={Target} delay={0.4}>
           <div className="flex justify-end mb-4">
             <Button onClick={openAdd} size="sm" className="h-8 gap-2 text-xs">
@@ -2947,6 +2981,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── Backup & Restore ── */}
+        </div>
+        <div id="admin-backup" className="scroll-mt-16">
         <Section title="Backup & Restore" icon={Database} delay={0.5}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Export */}
@@ -3051,6 +3087,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── OpenRouter AI Configuration ── */}
+        </div>
+        <div id="admin-ai" className="scroll-mt-16">
         <Section title="AI Engine & OpenRouter API" icon={BrainCircuit} delay={0.52}>
           <div className="bg-card border border-border rounded-2xl p-5 md:p-6 space-y-4">
             <div>
@@ -3160,6 +3198,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── Content Display & Layout Preferences ── */}
+        </div>
+        <div id="admin-prefs" className="scroll-mt-16">
         <Section title="View Layout & Preferences" icon={LayoutGrid} delay={0.54}>
           <div className="bg-card border border-border rounded-2xl p-5 md:p-6 space-y-6">
             <div>
@@ -3336,6 +3376,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── Data Storage Location ── */}
+        </div>
+        <div id="admin-storage" className="scroll-mt-16">
         <Section title="Data Storage" icon={HardDrive} delay={0.54}>
           <div className="p-5 bg-card border border-border rounded-2xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3456,6 +3498,8 @@ export default function AdminPage() {
         </Section>
 
         {/* ── Account & Logout ── */}
+        </div>
+        <div id="admin-account" className="scroll-mt-16">
         <Section title="Account" icon={LogOut} delay={0.55}>
           <div className="flex items-center justify-between p-5 bg-card border border-border rounded-2xl">
             <div>
@@ -3485,6 +3529,7 @@ export default function AdminPage() {
             </Button>
           </div>
         </Section>
+        </div>
 
         <div className="h-8" />
       </div>

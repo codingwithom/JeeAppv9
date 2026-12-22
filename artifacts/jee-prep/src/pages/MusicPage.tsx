@@ -11,14 +11,7 @@ import {
   Library, ChevronRight, Pencil, Check, Clock, Youtube, Loader2, Radio, Search, MoreVertical,
 } from "lucide-react";
 
-// Prevent browser tab throttling/pausing for media players by spoofing page visibility
-try {
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    Object.defineProperty(document, 'hidden', { get: () => false });
-    Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
-    window.addEventListener('visibilitychange', e => e.stopImmediatePropagation(), true);
-  }
-} catch (e) {}
+// Removed global visibilitychange spoofing — it broke timers/autosave across the entire app
 
 const GRADIENTS = [
   ["from-purple-800","to-indigo-900"],
@@ -313,8 +306,8 @@ function YouTubeSearchModal({
       const ytPlaylistId = extractYouTubePlaylistId(raw);
       const ytId = extractYouTubeId(raw);
 
-      // If it's a pure playlist URL (without watch?v=) and not a mix/radio
-      if (ytPlaylistId && !ytPlaylistId.startsWith("RD") && !ytPlaylistId.startsWith("LL") && !ytPlaylistId.startsWith("WL") && !raw.includes("watch?v=")) {
+      // If it's a playlist URL (and not a mix/radio)
+      if (ytPlaylistId && !ytPlaylistId.startsWith("RD") && !ytPlaylistId.startsWith("LL") && !ytPlaylistId.startsWith("WL")) {
         try {
           let tracks: any[] = [];
           
@@ -419,7 +412,7 @@ function YouTubeSearchModal({
 
   const handleAddSong = (result: YouTubeSearchResult) => {
     const song: Song = {
-      id: Date.now().toString(),
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       title: result.title,
       artist: result.author,
       youtubeId: result.videoId,
@@ -721,7 +714,7 @@ function AddSongModal({
   const handleUrl = () => {
     if (!url.trim()) return;
     const song: Song = {
-      id: Date.now().toString(),
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       title: title || url.split("/").pop() || "Unknown",
       artist: artist || "Unknown Artist",
       url: url.trim(),
@@ -930,7 +923,7 @@ function AddSongModal({
           if (!oData) throw new Error("Spotify track not found.");
 
           const trackTitle = oData.title || "Spotify Track";
-          const trackArtist = oData.provider_name || oData.author_name || "Spotify";
+          const trackArtist = oData.author_name || oData.provider_name || "Spotify";
 
           // For single Spotify tracks, create a searchable track with better metadata
           completeFetch({
@@ -939,7 +932,7 @@ function AddSongModal({
             artist: trackArtist,
             thumbnail: oData.thumbnail_url,
             duration: 0,
-            streamUrl: `ytsearch:${trackTitle} ${trackArtist} audio`,
+            streamUrl: `ytsearch:${trackTitle} ${trackArtist === "Spotify" ? "" : trackArtist} audio`.replace(/\s+/g, " ").trim(),
           });
         } else {
         throw new Error("Not a recognizable YouTube or Spotify URL");
@@ -955,7 +948,7 @@ function AddSongModal({
     if (!mediaResult || mediaResult.type !== "track") return;
     const mr = mediaResult as TrackResult;
     const song: Song = {
-      id: Date.now().toString(),
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       title: mr.title,
       artist: mr.artist,
       url: mr.streamUrl,
@@ -1375,7 +1368,7 @@ function SongListItem({
 
         {/* Duration */}
         <div className="flex items-center justify-center pointer-events-none">
-          <span className="text-sm text-muted-foreground">{isActive ? formatTime(duration) : "—"}</span>
+          <span className="text-sm text-muted-foreground tabular-nums">{isActive ? formatTime(duration) : song.duration > 0 ? formatTime(song.duration) : "—"}</span>
         </div>
 
         {/* Actions */}

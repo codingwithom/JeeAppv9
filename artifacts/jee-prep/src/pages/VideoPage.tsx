@@ -5,6 +5,7 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { useVideoContext, VideoMiniState } from "@/context/VideoContext";
 import { useAppContext } from "@/context/AppContext";
+import { useToast } from "@/hooks/use-toast";
 import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
 
 import { Button } from "@/components/ui/button";
@@ -61,20 +62,7 @@ import {
 import { cn } from "@/lib/utils";
 import { loadYouTubeApi } from "@/lib/youtube-api";
 
-// Prevent browser tab throttling/pausing for media players by spoofing page visibility
-try {
-  if (typeof window !== "undefined" && typeof document !== "undefined") {
-    Object.defineProperty(document, "hidden", { get: () => false });
-    Object.defineProperty(document, "visibilityState", {
-      get: () => "visible",
-    });
-    window.addEventListener(
-      "visibilitychange",
-      (e) => e.stopImmediatePropagation(),
-      true,
-    );
-  }
-} catch (e) {}
+// Removed global visibilitychange spoofing — it broke timers/autosave across the entire app
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface VideoLeafData {
@@ -136,17 +124,30 @@ const SECTION_COLORS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getYouTubeId(url: string): string | null {
-  const patterns = [
-    /[?&]v=([^&#]+)/,
-    /youtu\.be\/([^?#]+)/,
-    /youtube\.com\/embed\/([^?#]+)/,
-    /youtube\.com\/shorts\/([^?#]+)/,
-  ];
-  for (const p of patterns) {
-    const m = url.match(p);
-    if (m) return m[1];
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    const isYt =
+      h === "youtube.com" ||
+      h === "www.youtube.com" ||
+      h === "m.youtube.com" ||
+      h === "music.youtube.com" ||
+      h === "youtu.be" ||
+      h === "www.youtu.be" ||
+      h === "youtube-nocookie.com" ||
+      h === "www.youtube-nocookie.com";
+    if (!isYt) return null;
+    if (h.endsWith("youtu.be")) {
+      const id = u.pathname.slice(1).split(/[/?#]/)[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    const v = u.searchParams.get("v");
+    if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+    const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function getSourceLabel(videoType: string | null, src: string | null): string {
@@ -1466,6 +1467,7 @@ function YouTubeVideoSearchModal({
 // ─── Main VideoPage ───────────────────────────────────────────────────────────
 export default function VideoPage() {
   const videoCtx = useVideoContext();
+  const { toast } = useToast();
   const { writeMedia, readMediaAsBlob, deleteMedia } = useWorkspaceContext();
 
   const [sections, setSections] = useLocalStorage<VideoSection[]>(
@@ -1687,31 +1689,53 @@ export default function VideoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes, activeLeafId]);
 
-  // ── Load video for active leaf ────────────────────────────────────────────
-  const loadLeafVideo = useCallback(
-    async (leafId: string) => {
-      const leaf = sections.reduce<{
-        video?: VideoLeafData;
-        name: string;
-      } | null>((acc, sec) => {
-        if (acc) return acc;
-        for (const sub of sec.subsections) {
-          if (sub.id === leafId) return { video: sub.video, name: sub.name };
-          for (const ss of sub.subsubsections) {
-            if (ss.id === leafId) return { video: ss.video, name: ss.name };
-          }
-        }
-        return null;
-      }, null);
+  // ── Load video for active leaf (decoupled from unrelated folder state changes) ──
+  const loadedVideoKeyRef = useRef<string | null>(null);
+  const currentBlobUrlRef = useRef<string | null>(null);
+  const loadReqIdRef = useRef(0);
 
-      if (!leaf?.video) {
+  const activeLeafInfo = useMemo(() => {
+    if (!activeLeafId) return null;
+    for (const sec of sections) {
+      for (const sub of sec.subsections) {
+        if (sub.id === activeLeafId) return { video: sub.video, name: sub.name };
+        for (const ss of sub.subsubsections) {
+          if (ss.id === activeLeafId) return { video: ss.video, name: ss.name };
+        }
+      }
+    }
+    return null;
+  }, [sections, activeLeafId]);
+
+  const activeVideoSignature = activeLeafInfo?.video
+    ? `${activeLeafId}|${activeLeafInfo.video.type}|${activeLeafInfo.video.fileKey || ""}|${activeLeafInfo.video.url || ""}`
+    : `${activeLeafId}|none`;
+
+  useEffect(() => {
+    if (!activeLeafId) return;
+    if (loadedVideoKeyRef.current === activeVideoSignature) {
+      if (activeLeafInfo?.name) setVideoTitle(activeLeafInfo.name);
+      return;
+    }
+    loadedVideoKeyRef.current = activeVideoSignature;
+    const reqId = ++loadReqIdRef.current;
+
+    const load = async () => {
+      const video = activeLeafInfo?.video;
+      const name = activeLeafInfo?.name ?? "";
+
+      if (currentBlobUrlRef.current) {
+        URL.revokeObjectURL(currentBlobUrlRef.current);
+        currentBlobUrlRef.current = null;
+      }
+
+      if (!video) {
         setVideoType(null);
         setVideoSrc(null);
-        setVideoTitle(leaf?.name ?? "");
+        setVideoTitle(name);
         return;
       }
 
-      const { video, name } = leaf;
       setVideoTitle(name);
       setIsPlaying(false);
       setCurrentTime(0);
@@ -1721,8 +1745,10 @@ export default function VideoPage() {
 
       if (video.type === "local" && video.fileKey) {
         const blob = await readMediaAsBlob(video.fileKey);
+        if (reqId !== loadReqIdRef.current) return;
         if (blob) {
           const url = URL.createObjectURL(blob);
+          currentBlobUrlRef.current = url;
           setVideoType("html5");
           setVideoSrc(url);
         }
@@ -1733,13 +1759,19 @@ export default function VideoPage() {
         setVideoType("html5");
         setVideoSrc(video.url);
       }
-    },
-    [sections],
-  );
+    };
+
+    void load();
+  }, [activeLeafId, activeVideoSignature, activeLeafInfo, readMediaAsBlob]);
 
   useEffect(() => {
-    if (activeLeafId) loadLeafVideo(activeLeafId);
-  }, [activeLeafId, loadLeafVideo]);
+    return () => {
+      if (currentBlobUrlRef.current) {
+        URL.revokeObjectURL(currentBlobUrlRef.current);
+        currentBlobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // ── Resume position: check after video loaded ─────────────────────────────
   useEffect(() => {
@@ -1808,6 +1840,14 @@ export default function VideoPage() {
               setIsPlaying(false);
             if (e.data === YT.PLAYING) setDuration(e.target.getDuration() || 0);
           },
+          onError: () => {
+            setIsPlaying(false);
+            toast({
+              title: "Video unavailable",
+              description: "This YouTube video cannot be embedded or failed to load. Try another link or open it on YouTube.",
+              variant: "destructive",
+            });
+          },
         },
       });
     });
@@ -1848,10 +1888,6 @@ export default function VideoPage() {
            }
         }
       }
-      // Update mini player in context
-      if (isMiniPlayer && videoCtx.miniState) {
-        videoCtx.updateMiniState({ currentTime: t });
-      }
       // Save resume position every 5s
       if (Date.now() - lastSaveRef.current > 5000) {
         lastSaveRef.current = Date.now();
@@ -1865,12 +1901,12 @@ export default function VideoPage() {
           } catch {}
         }
       }
-    }, 150);
+    }, 250);
     return () => {
       if (progressIntervalRef.current)
         clearInterval(progressIntervalRef.current);
     };
-  }, [isPlaying, videoType, isMiniPlayer, videoCtx]);
+  }, [isPlaying, videoType, isMiniPlayer]);
 
   // ── Fullscreen tracking ───────────────────────────────────────────────────
   useEffect(() => {
@@ -2010,6 +2046,12 @@ export default function VideoPage() {
         volume,
         muted,
       };
+      // Pause main player so global VideoMiniPlayer is the only active playback source
+      if (videoType === "html5" && videoRef.current) {
+        videoRef.current.pause();
+      } else if (videoType === "youtube" && ytPlayerRef.current) {
+        try { ytPlayerRef.current.pauseVideo(); } catch {}
+      }
       videoCtx.activateMiniPlayer(state);
       setIsMiniPlayer(true);
       const x = Math.max(20, window.innerWidth - 360);
@@ -4001,14 +4043,13 @@ export default function VideoPage() {
                       </div>
                     )}
 
-                    {/* HTML5 Video */}
+                    {/* HTML5 Video (do not force crossOrigin="anonymous" so non-CORS direct MP4 URLs play properly) */}
                     {videoType === "html5" && videoSrc && (
                       <video
                         ref={videoRef}
                         src={videoSrc}
                         className="w-full h-full object-contain"
                         playsInline
-                        crossOrigin="anonymous"
                         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
                         onClick={handlePlayPause}
                       />
@@ -4333,103 +4374,7 @@ export default function VideoPage() {
       </div>
       )}
 
-      {/* ── Local Mini Player (on /video page only) ───────────────────── */}
-      <AnimatePresence>
-        {isMiniPlayer && videoType && (
-          <div
-            ref={miniRef}
-            className="fixed top-0 left-0 z-[9998] w-80 rounded-2xl overflow-hidden shadow-2xl border border-border bg-black"
-            style={{
-              transform: `translate(${miniDragRef.current.posX}px, ${miniDragRef.current.posY}px)`,
-            }}
-            onPointerDown={onMiniPointerDown}
-            onPointerMove={onMiniPointerMove}
-            onPointerUp={onMiniPointerUp}
-          >
-            <div className="flex items-center justify-between px-2 py-1.5 bg-card/90 backdrop-blur cursor-grab active:cursor-grabbing border-b border-border/50">
-              <div className="flex-1 min-w-0 mr-1">
-                <p className="text-[10px] text-foreground font-medium truncate">
-                  {videoTitle}
-                </p>
-                <p className="text-[9px] text-muted-foreground">
-                  {getSourceLabel(videoType, videoSrc)}
-                </p>
-              </div>
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  onClick={handlePlayPause}
-                  className="p-1 hover:bg-accent rounded text-foreground/80"
-                >
-                  {isPlaying ? (
-                    <Pause className="h-3 w-3" />
-                  ) : (
-                    <Play className="h-3 w-3" />
-                  )}
-                </button>
-                <button
-                  onClick={handleMiniPlayer}
-                  className="p-1 hover:bg-accent rounded text-foreground/80"
-                  title="Exit mini player (I)"
-                >
-                  <Maximize2 className="h-3 w-3" />
-                </button>
-                <button
-                  onClick={() => {
-                    setIsMiniPlayer(false);
-                    videoCtx.deactivateMiniPlayer();
-                    setVideoType(null);
-                    setVideoSrc(null);
-                  }}
-                  className="p-1 hover:bg-red-500/20 hover:text-red-400 rounded text-foreground/80"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-            <div className="relative" style={{ aspectRatio: "16/9" }}>
-              {videoType === "html5" && videoSrc && (
-                <video
-                  src={videoSrc}
-                  className="w-full h-full object-contain"
-                  playsInline
-                  autoPlay={isPlaying}
-                  muted={muted}
-                  onClick={handlePlayPause}
-                  ref={(node) => {
-                    if (node) {
-                      node.currentTime = currentTimeRef.current;
-                      node.playbackRate = speedObjRef.current;
-                      node.volume = volumeObjRef.current;
-                      if (isPlaying) node.play().catch(() => {});
-                    }
-                  }}
-                />
-              )}
-              {videoType === "youtube" &&
-                videoSrc &&
-                (() => {
-                  const ytId = getYouTubeId(videoSrc);
-                  return ytId ? (
-                    <div className="w-full h-full pointer-events-none">
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${ytId}?start=${Math.floor(currentTimeRef.current)}&autoplay=1&rel=0&modestbranding=1&controls=0&iv_load_policy=3&showinfo=0&disablekb=1&fs=0`}
-                        className="w-full h-full border-0"
-                        allow="autoplay; fullscreen"
-                        allowFullScreen
-                      />
-                    </div>
-                  ) : null;
-                })()}
-              <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/40 pointer-events-none">
-                <div
-                  className="h-full bg-primary"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Global VideoMiniPlayer is rendered in App.tsx (removed duplicate local player to prevent triple audio) */}
 
       {/* ── Modals ─────────────────────────────────────────────────────── */}
       <AnimatePresence>

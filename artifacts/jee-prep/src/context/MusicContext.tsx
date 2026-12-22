@@ -80,29 +80,82 @@ function resolveUrl(url: string): string {
   return url;
 }
 
-function getYouTubeId(song: Song): string | null {
-  if (song.youtubeId) return song.youtubeId;
-  if (song.url?.startsWith("yt:")) return song.url.slice(3);
-  if (song.url) {
-    const patterns = [
-      /[?&]v=([^&#]+)/,
-      /youtu\.be\/([^?#]+)/,
-      /youtube\.com\/embed\/([^?#]+)/,
-      /youtube\.com\/shorts\/([^?#]+)/,
-    ];
-    for (const pattern of patterns) {
-      const m = song.url.match(pattern);
-      if (m) return m[1];
+const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+function isYouTubeHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return (
+    h === "youtube.com" ||
+    h === "www.youtube.com" ||
+    h === "m.youtube.com" ||
+    h === "music.youtube.com" ||
+    h === "youtu.be" ||
+    h === "www.youtu.be" ||
+    h === "youtube-nocookie.com" ||
+    h === "www.youtube-nocookie.com"
+  );
+}
+
+function extractYtIdFromUrl(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    if (!isYouTubeHost(u.hostname)) return null;
+    if (u.hostname.endsWith("youtu.be")) {
+      const id = u.pathname.slice(1).split(/[/?#]/)[0];
+      return id && YT_ID_RE.test(id) ? id : null;
     }
+    const v = u.searchParams.get("v");
+    if (v && YT_ID_RE.test(v)) return v;
+    const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
   }
-  // Backward compat: songs added before the static-hosting migration have
-  // url="/api/stream?url=https://youtube.com/watch?v=XXX" — extract the ID.
+}
+
+function getYouTubeId(song: Song): string | null {
+  if (song.youtubeId && YT_ID_RE.test(song.youtubeId)) return song.youtubeId;
+  if (song.url?.startsWith("yt:")) {
+    const id = song.url.slice(3).trim();
+    return YT_ID_RE.test(id) ? id : null;
+  }
   if (song.url?.includes("/api/stream?url=")) {
     try {
-      const inner = decodeURIComponent(song.url.split("url=")[1] ?? "");
-      const m = inner.match(/[?&]v=([^&#]+)/) ?? inner.match(/youtu\.be\/([^?#]+)/);
-      if (m) return m[1];
+      const inner = decodeURIComponent(song.url.split("url=")[1]?.split("&")[0] ?? "");
+      return extractYtIdFromUrl(inner);
     } catch {}
+  }
+  if (song.url) {
+    return extractYtIdFromUrl(song.url);
+  }
+  return null;
+}
+
+function extractJsonObjectAfterMarker(html: string, marker: string): any | null {
+  const idx = html.indexOf(marker);
+  if (idx === -1) return null;
+  const start = html.indexOf("{", idx);
+  if (start === -1) return null;
+  let depth = 0;
+  let inStr = false;
+  let escape = false;
+  for (let i = start; i < html.length; i++) {
+    const ch = html[i];
+    if (escape) { escape = false; continue; }
+    if (ch === "\\") { escape = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        try {
+          return JSON.parse(html.slice(start, i + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
   }
   return null;
 }
@@ -139,6 +192,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const volumeRef = useRef(0.8);
   const isMutedRef = useRef(false);
   const repeatModeRef = useRef<"none" | "one" | "all">("none");
+  const isShuffleRef = useRef(false);
   const currentSongRef = useRef<Song | null>(null);
   const currentPlaylistIdRef = useRef<string | null>(null);
   const playlistsRef = useRef<Playlist[]>(playlists);
@@ -146,6 +200,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   // Keep refs in sync with state
   useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode]);
+  useEffect(() => { isShuffleRef.current = isShuffle; }, [isShuffle]);
   useEffect(() => { currentSongRef.current = currentSong; }, [currentSong]);
   useEffect(() => { currentPlaylistIdRef.current = currentPlaylistId; }, [currentPlaylistId]);
   useEffect(() => { playlistsRef.current = playlists; }, [playlists]);
@@ -193,14 +248,28 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   }, [playlists]);
 
   // ── Audio element setup ───────────────────────────────────────────────────
+  const playRequestIdRef = useRef(0);
+  const audioCtxSourceConnectedRef = useRef(false);
+
   useEffect(() => {
     const audio = new Audio();
     audio.volume = 0.8;
+    audio.preload = "auto";
     audioRef.current = audio;
 
     const initAudioContext = () => {
-      if (audioCtxRef.current) return;
+      // Never wrap a cross-origin non-CORS audio element in MediaElementAudioSourceNode,
+      // otherwise Chromium/Safari silently mute the output!
+      if (audioCtxRef.current || audioCtxSourceConnectedRef.current) return;
       try {
+        const src = audio.currentSrc || audio.src || "";
+        const isSameOriginOrBlob =
+          !src ||
+          src.startsWith("blob:") ||
+          src.startsWith("data:") ||
+          src.startsWith(window.location.origin);
+        if (!isSameOriginOrBlob && !audio.crossOrigin) return;
+
         const ctx = new AudioContext();
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 128;
@@ -208,6 +277,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         source.connect(analyser);
         analyser.connect(ctx.destination);
         audioCtxRef.current = ctx;
+        audioCtxSourceConnectedRef.current = true;
         setAnalyserNode(analyser);
       } catch {}
     };
@@ -222,13 +292,24 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       }
     };
     const onLoadedMetadata = () => {
-      setDuration(audio.duration);
-      durationRef.current = audio.duration;
+      if (Number.isFinite(audio.duration)) {
+        setDuration(audio.duration);
+        durationRef.current = audio.duration;
+      }
     };
     const onPlay = () => {
+      setIsPlaying(true);
       initAudioContext();
       if (audioCtxRef.current?.state === "suspended") {
         audioCtxRef.current.resume().catch(() => {});
+      }
+    };
+    const onPause = () => {
+      if (!isYtModeRef.current) setIsPlaying(false);
+    };
+    const onError = () => {
+      if (!isYtModeRef.current) {
+        setIsPlaying(false);
       }
     };
     const onEnded = () => {
@@ -243,14 +324,31 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
     audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("error", onError);
     audio.addEventListener("ended", onEnded);
 
     return () => {
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
       audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("error", onError);
       audio.removeEventListener("ended", onEnded);
       audio.pause();
+      audio.src = "";
+      if (ytProgressIntervalRef.current) {
+        clearInterval(ytProgressIntervalRef.current);
+        ytProgressIntervalRef.current = null;
+      }
+      if (ytPlayerRef.current) {
+        try { ytPlayerRef.current.destroy(); } catch {}
+        ytPlayerRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
     };
   }, []);
 
@@ -270,7 +368,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     const idx = playlist.songs.findIndex(s => s.id === cs.id);
     let nextIdx: number;
-    if (rm === "none") {
+    if (isShuffleRef.current && playlist.songs.length > 1) {
+      let rand = idx;
+      while (rand === idx) {
+        rand = Math.floor(Math.random() * playlist.songs.length);
+      }
+      nextIdx = rand;
+    } else if (rm === "none") {
       if (idx >= playlist.songs.length - 1) { setIsPlaying(false); return; }
       nextIdx = idx + 1;
     } else {
@@ -342,6 +446,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               startProgress(e.target);
             } else if (e.data === State.PAUSED) {
               setIsPlaying(false);
+              if (ytProgressIntervalRef.current) {
+                clearInterval(ytProgressIntervalRef.current);
+                ytProgressIntervalRef.current = null;
+              }
             } else if (e.data === State.ENDED) {
               setIsPlaying(false);
               if (ytProgressIntervalRef.current) {
@@ -356,7 +464,23 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               }
             }
           },
-          onError: () => { setIsPlaying(false); },
+          onError: () => {
+            if (ytProgressIntervalRef.current) {
+              clearInterval(ytProgressIntervalRef.current);
+              ytProgressIntervalRef.current = null;
+            }
+            // Automatic fallback to /api/stream proxy when YouTube IFrame blocks embedding (codes 101/150/etc.)
+            if (audioRef.current && videoId) {
+              const fallbackStream = resolveUrl(`/api/stream?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`);
+              isYtModeRef.current = false;
+              audioRef.current.src = fallbackStream;
+              audioRef.current.play()
+                .then(() => setIsPlaying(true))
+                .catch(() => setIsPlaying(false));
+            } else {
+              setIsPlaying(false);
+            }
+          },
         },
       });
     } catch (err) {
@@ -368,6 +492,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const playSongRef = useRef<(song: Song, playlistId?: string) => void>(() => {});
 
   const playSong = useCallback(async (song: Song, playlistId?: string) => {
+    const reqId = ++playRequestIdRef.current;
     setCurrentSong(song);
     if (playlistId) setCurrentPlaylistId(playlistId);
     setProgress(0);
@@ -402,28 +527,34 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           ...invidious_instances.map(async (instance) => {
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 4000);
-            const res = await fetch(`${instance}/api/v1/search?q=${encodeURIComponent(searchQuery)}&type=video`, { signal: controller.signal });
-            clearTimeout(timeout);
-            if (!res.ok) throw new Error("error");
-            const data = await res.json();
-            if (Array.isArray(data) && data[0]?.videoId) {
-              return { ytId: data[0].videoId, duration: data[0].lengthSeconds || 0, title: data[0].title };
+            try {
+              const res = await fetch(`${instance}/api/v1/search?q=${encodeURIComponent(searchQuery)}&type=video`, { signal: controller.signal });
+              if (!res.ok) throw new Error("error");
+              const data = await res.json();
+              if (Array.isArray(data) && data[0]?.videoId) {
+                return { ytId: data[0].videoId, duration: data[0].lengthSeconds || 0, title: data[0].title };
+              }
+              throw new Error("No data");
+            } finally {
+              clearTimeout(timeout);
             }
-            throw new Error("No data");
           }),
           ...piped_instances.map(async (instance) => {
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 4000);
-            const res = await fetch(`${instance}/search?q=${encodeURIComponent(searchQuery)}&filter=videos`, { signal: controller.signal });
-            clearTimeout(timeout);
-            if (!res.ok) throw new Error("error");
-            const data = await res.json();
-            const videos = data?.items?.filter((item: any) => item.type === "stream");
-            if (videos && videos[0]) {
-               const vId = videos[0].url.includes("?v=") ? videos[0].url.split("?v=")[1].split("&")[0] : videos[0].url.split("/").pop();
-               return { ytId: vId, duration: videos[0].duration || 0, title: videos[0].title };
+            try {
+              const res = await fetch(`${instance}/search?q=${encodeURIComponent(searchQuery)}&filter=videos`, { signal: controller.signal });
+              if (!res.ok) throw new Error("error");
+              const data = await res.json();
+              const videos = data?.items?.filter((item: any) => item.type === "stream");
+              if (videos && videos[0]) {
+                 const vId = videos[0].url.includes("?v=") ? videos[0].url.split("?v=")[1].split("&")[0] : videos[0].url.split("/").pop();
+                 return { ytId: vId, duration: videos[0].duration || 0, title: videos[0].title };
+              }
+              throw new Error("No data");
+            } finally {
+              clearTimeout(timeout);
             }
-            throw new Error("No data");
           })
         ];
 
@@ -499,13 +630,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&gl=US&hl=en`
           );
 
-          const match = html.match(/ytInitialData\s*=\s*(\{[\s\S]+?\});/s)
-            || html.match(/var\s+ytInitialData\s*=\s*(\{[\s\S]+?\});/s)
-            || html.match(/window\["ytInitialData"\]\s*=\s*(\{[\s\S]+?\});/s);
+          const ytData =
+            extractJsonObjectAfterMarker(html, "var ytInitialData =") ||
+            extractJsonObjectAfterMarker(html, "ytInitialData =") ||
+            extractJsonObjectAfterMarker(html, 'window["ytInitialData"] =');
 
-          if (match) {
+          if (ytData) {
             try {
-              const ytData = JSON.parse(match[1]);
               let firstVideoId: string | null = null;
               const findVideo = (obj: any) => {
                 if (firstVideoId) return;
@@ -554,6 +685,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         console.error(`[Search→Audio FAILED] Could not find audio for: "${query}"`);
       }
     }
+
+    // Cancel if the user already selected another song while resolving asynchronously
+    if (reqId !== playRequestIdRef.current) return;
 
     if (ytId) {
       // YouTube IFrame mode

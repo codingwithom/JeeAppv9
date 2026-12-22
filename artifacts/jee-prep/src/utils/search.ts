@@ -770,8 +770,10 @@ export async function searchYouTubeVideos(query: string): Promise<YouTubeSearchR
   };
 
   const fetchLocalApi = async (): Promise<YouTubeSearchResult[]> => {
-    const apiBase = (typeof import.meta !== "undefined" && import.meta.env?.BASE_URL) ? import.meta.env.BASE_URL.replace(/\/$/, "") : "";
-    const res = await fetchWithTimeout(`${apiBase}/api/yt-search?q=${q}`, 4000);
+    // Always use relative "/api/..." so setupApiInterceptors() routes it to the active Worker/backend
+    // (previously prepended import.meta.env.BASE_URL which pointed at jsDelivr CDN in prod!)
+    const res = await fetchWithTimeout(`/api/yt-search?q=${q}`, 5000);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     if (!Array.isArray(data.results) || !data.results.length) throw new Error("No results");

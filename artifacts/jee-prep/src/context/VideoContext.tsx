@@ -3,6 +3,7 @@ import {
   useContext,
   useState,
   useCallback,
+  useMemo,
   ReactNode,
 } from "react";
 
@@ -44,17 +45,18 @@ export function VideoProvider({ children }: { children: ReactNode }) {
     setMiniState((prev) => (prev ? { ...prev, ...updates } : null));
   }, []);
 
+  const value = useMemo(
+    () => ({
+      miniState,
+      activateMiniPlayer,
+      deactivateMiniPlayer,
+      updateMiniState,
+    }),
+    [miniState, activateMiniPlayer, deactivateMiniPlayer, updateMiniState],
+  );
+
   return (
-    <VideoContext.Provider
-      value={{
-        miniState,
-        activateMiniPlayer,
-        deactivateMiniPlayer,
-        updateMiniState,
-      }}
-    >
-      {children}
-    </VideoContext.Provider>
+    <VideoContext.Provider value={value}>{children}</VideoContext.Provider>
   );
 }
 

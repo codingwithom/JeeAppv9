@@ -4,9 +4,30 @@ import { Play, Pause, X, SkipBack, SkipForward } from "lucide-react";
 import { useVideoContext } from "@/context/VideoContext";
 
 function getYouTubeId(url: string): string | null {
-  const patterns = [/[?&]v=([^&#]+)/, /youtu\.be\/([^?#]+)/, /youtube\.com\/embed\/([^?#]+)/, /youtube\.com\/shorts\/([^?#]+)/];
-  for (const p of patterns) { const m = url.match(p); if (m) return m[1]; }
-  return null;
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    const isYt =
+      h === "youtube.com" ||
+      h === "www.youtube.com" ||
+      h === "m.youtube.com" ||
+      h === "music.youtube.com" ||
+      h === "youtu.be" ||
+      h === "www.youtu.be" ||
+      h === "youtube-nocookie.com" ||
+      h === "www.youtube-nocookie.com";
+    if (!isYt) return null;
+    if (h.endsWith("youtu.be")) {
+      const id = u.pathname.slice(1).split(/[/?#]/)[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    const v = u.searchParams.get("v");
+    if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+    const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
 }
 
 function fmt(s: number) {
@@ -39,11 +60,22 @@ export function VideoMiniPlayer() {
     if (!miniState) { setInitialized(false); return; }
   }, [miniState]);
 
+  const miniType = miniState?.videoType;
+  const miniSrc = miniState?.src;
+
   useEffect(() => {
-    if (!miniState || miniState.videoType !== "html5") return;
+    if (miniType !== "html5" || !miniSrc) return;
     const v = videoRef.current;
     if (!v) return;
-    const onTime = () => { setLocalTime(v.currentTime); updateMiniState({ currentTime: v.currentTime }); };
+    let lastEmit = 0;
+    const onTime = () => {
+      setLocalTime(v.currentTime);
+      const now = Date.now();
+      if (now - lastEmit > 1000) {
+        lastEmit = now;
+        updateMiniState({ currentTime: v.currentTime });
+      }
+    };
     const onMeta = () => setLocalDuration(v.duration || 0);
     const onPlay = () => updateMiniState({ isPlaying: true });
     const onPause = () => updateMiniState({ isPlaying: false });
@@ -57,7 +89,7 @@ export function VideoMiniPlayer() {
       v.removeEventListener("play", onPlay);
       v.removeEventListener("pause", onPause);
     };
-  }, [miniState, updateMiniState]);
+  }, [miniType, miniSrc, updateMiniState]);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button") || (e.target as HTMLElement).closest("video") || (e.target as HTMLElement).closest("iframe")) return;

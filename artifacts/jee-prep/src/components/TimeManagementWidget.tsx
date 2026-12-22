@@ -177,7 +177,7 @@ function VolumeControl({ isDark }: { isDark: boolean }) {
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
-  });
+  }, [onChange]);
 
   const onWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -249,7 +249,11 @@ function TimersSection({ isDark }: { isDark: boolean }) {
     localStorage.setItem(STORAGE_TIMERS, JSON.stringify(timers));
   }, [timers]);
 
+  const hasRunningTimer = timers.some((t) => t.running);
+
   useEffect(() => {
+    // Only tick & write to localStorage when at least one timer is actively running!
+    if (!hasRunningTimer) return;
     const interval = setInterval(() => {
       setTimers(prev =>
         prev.map(t => {
@@ -259,13 +263,15 @@ function TimersSection({ isDark }: { isDark: boolean }) {
             if ("Notification" in window && Notification.permission === "granted") {
               new Notification(`⏰ "${t.name}" finished!`);
             }
-            
             if (t.totalSecs >= 1500) {
-              const currentPlants = JSON.parse(localStorage.getItem("jee_tm_garden") || "[]");
-              const types = ["🌲", "🌳", "🌵", "🪴", "🌴", "🌻", "🍁", "🍄", "🌺"];
-              const plantType = types[Math.floor(Math.random() * types.length)];
-              currentPlants.push({ id: Date.now(), name: t.name, date: new Date().toISOString(), type: plantType });
-              localStorage.setItem("jee_tm_garden", JSON.stringify(currentPlants));
+              try {
+                const currentPlants = JSON.parse(localStorage.getItem("jee_tm_garden") || "[]");
+                const types = ["🌲", "🌳", "🌵", "🪴", "🌴", "🌻", "🍁", "🍄", "🌺"];
+                const plantType = types[Math.floor(Math.random() * types.length)];
+                currentPlants.push({ id: Date.now(), name: t.name, date: new Date().toISOString(), type: plantType });
+                localStorage.setItem("jee_tm_garden", JSON.stringify(currentPlants));
+                window.dispatchEvent(new Event("jee-garden-updated"));
+              } catch {}
             }
             return { ...t, running: false, remaining: 0 };
           }
@@ -274,7 +280,7 @@ function TimersSection({ isDark }: { isDark: boolean }) {
       );
     }, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [hasRunningTimer]);
 
   const openAdd = () => {
     setEditing(null); setName("Timer"); setH(0); setM(5); setS(0);
@@ -764,8 +770,15 @@ function GardenSection({ isDark }: { isDark: boolean }) {
   const [plants, setPlants] = useState<{id: number, name: string, date: string, type: string}[]>([]);
   
   useEffect(() => {
-    const raw = localStorage.getItem("jee_tm_garden");
-    if (raw) setPlants(JSON.parse(raw));
+    const loadPlants = () => {
+      try {
+        const raw = localStorage.getItem("jee_tm_garden");
+        if (raw) setPlants(JSON.parse(raw));
+      } catch {}
+    };
+    loadPlants();
+    window.addEventListener("jee-garden-updated", loadPlants);
+    return () => window.removeEventListener("jee-garden-updated", loadPlants);
   }, []);
 
   const tc = isDark ? "text-white" : "text-gray-900";

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback, memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAppContext } from "@/context/AppContext";
 import {
@@ -122,7 +122,7 @@ const TIMELINE_TYPES: Record<
 };
 
 // ─── Animated counter ───────────────────────────────────────────────────────
-function AnimCounter({
+const AnimCounter = memo(function AnimCounter({
   to,
   duration = 1200,
 }: {
@@ -143,7 +143,7 @@ function AnimCounter({
     return () => cancelAnimationFrame(rafRef.current);
   }, [to, duration]);
   return <>{val.toLocaleString()}</>;
-}
+});
 
 // ─── Stat Card ──────────────────────────────────────────────────────────────
 function StatCard({
@@ -496,15 +496,23 @@ function SystemPerformance() {
   const [storage, setStorage] = useState<{ usage: number; quota: number }>({ usage: 0, quota: 0 });
   const [isCleaning, setIsCleaning] = useState(false);
   const cleaningRef = useRef(false);
+  const cleanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleOptimize = () => {
     setIsCleaning(true);
     cleaningRef.current = true;
-    setTimeout(() => {
+    if (cleanTimerRef.current) clearTimeout(cleanTimerRef.current);
+    cleanTimerRef.current = setTimeout(() => {
       setIsCleaning(false);
       cleaningRef.current = false;
     }, 3000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (cleanTimerRef.current) clearTimeout(cleanTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (navigator.storage && navigator.storage.estimate) {
@@ -1034,7 +1042,10 @@ export default function AdminPage() {
       return d >= startDate && d <= endDate;
     };
 
-    const tasks = parse<any[]>("jee_tasks", []).filter(t => !t.createdAt || isInRange(t.createdAt));
+    const tasks = parse<any[]>("jee_tasks", []).filter(t => {
+      const d = t.createdDate || t.createdAt;
+      return !d || isInRange(d);
+    });
     const events = parse<any[]>("jee_cal_events", []).filter(e => !e.start || isInRange(e.start));
     const marked = parse<any[]>("jee_today_marked", []);
     const timers = parse<any[]>("jee_tm_timers", []);
@@ -1176,30 +1187,30 @@ export default function AdminPage() {
       },
       dailyRec,
     };
-  }, [todaySession, streakData, refreshKey, dateRangeOffset]);
+  }, [streakData, completedSessions.length, refreshKey, dateRangeOffset]);
 
-  // ── Chart data ───────────────────────────────────────────────────────────
-  const todoChartData = [
+  // ── Chart data (memoized so live session timer ticks never re-render Recharts) ──
+  const todoChartData = useMemo(() => [
     { name: "Completed", value: stats.tasks.completed, fill: "#22C55E" },
     { name: "Pending", value: stats.tasks.pending, fill: "#EF4444" },
-  ].filter((d) => d.value > 0);
+  ].filter((d) => d.value > 0), [stats.tasks.completed, stats.tasks.pending]);
 
-  const priorityChartData = [
+  const priorityChartData = useMemo(() => [
     { name: "High", value: stats.tasks.high, fill: "#EF4444" },
     { name: "Medium", value: stats.tasks.medium, fill: "#F59E0B" },
     { name: "Low", value: stats.tasks.low, fill: "#6B7280" },
-  ].filter((d) => d.value > 0);
+  ].filter((d) => d.value > 0), [stats.tasks.high, stats.tasks.medium, stats.tasks.low]);
 
-  const eventChartData = [
+  const eventChartData = useMemo(() => [
     { name: "One-time", value: stats.events.none, fill: "#3B82F6" },
     { name: "Daily", value: stats.events.daily, fill: "#8B5CF6" },
     { name: "Weekly", value: stats.events.weekly, fill: "#EC4899" },
-  ].filter((d) => d.value > 0);
+  ].filter((d) => d.value > 0), [stats.events.none, stats.events.daily, stats.events.weekly]);
 
-  const musicChartData = [
+  const musicChartData = useMemo(() => [
     { name: "Local", value: stats.music.local, fill: "#10B981" },
     { name: "URL", value: stats.music.url, fill: "#06B6D4" },
-  ].filter((d) => d.value > 0);
+  ].filter((d) => d.value > 0), [stats.music.local, stats.music.url]);
 
   // Spike graph data — 365 days of todo completions + calendar events
   const spikeData = useMemo(() => {

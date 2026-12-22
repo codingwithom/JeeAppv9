@@ -38,7 +38,8 @@ const PRIORITY_COLORS: Record<Task["priority"], string> = {
 };
 
 function getTodayStr() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function getCurrentMonth() {
@@ -373,14 +374,21 @@ function TaskItem({
 
   const tag = task.tagId ? getTag(task.tagId) : undefined;
 
+  const taskRef = useRef(task);
+  taskRef.current = task;
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+
   useEffect(() => {
-    if (task.timerRunning) {
-      intervalRef.current = setInterval(() => {
-        onUpdate({ ...task, timerSeconds: task.timerSeconds + 1 });
-      }, 1000);
-    }
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [task.timerRunning, task.timerSeconds]);
+    if (!task.timerRunning) return;
+    intervalRef.current = setInterval(() => {
+      const latest = taskRef.current;
+      onUpdateRef.current({ ...latest, timerSeconds: latest.timerSeconds + 1 });
+    }, 1000);
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [task.timerRunning]);
 
   const saveEdit = () => {
     if (editTitle.trim()) {

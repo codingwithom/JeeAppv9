@@ -44,7 +44,8 @@ export interface ActiveSessionData {
 export const TARGET_SECONDS = 600; // 10 minutes
 
 export function getTodayStr() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 export function getMonthStr() {
@@ -462,27 +463,62 @@ export function StreakProvider({ children }: { children: ReactNode }) {
   const canExtend = extendsLeft > 0 && !todaySession.streakEarned && !hasRecordToday;
   const todayProgress = Math.min(100, Math.round((todaySession.seconds / TARGET_SECONDS) * 100));
 
+  const value = useMemo(
+    () => ({
+      streakData,
+      todaySession,
+      todayProgress,
+      extendStreak,
+      canExtend,
+      extendsLeft,
+      resetStreak,
+      sessionState: activeSession.state,
+      sessionElapsedSeconds,
+      sessionStartTime: activeSession.startTime,
+      startSession,
+      pauseSession,
+      resumeSession,
+      endSession,
+      recordSectionTime,
+      completedSessions,
+    }),
+    [
+      streakData,
+      todaySession,
+      todayProgress,
+      extendStreak,
+      canExtend,
+      extendsLeft,
+      resetStreak,
+      activeSession.state,
+      sessionElapsedSeconds,
+      activeSession.startTime,
+      startSession,
+      pauseSession,
+      resumeSession,
+      endSession,
+      recordSectionTime,
+      completedSessions,
+    ],
+  );
+
+  // Sync when LockdownContext resets streak via storage event
+  useEffect(() => {
+    const onStorage = () => {
+      try {
+        const raw = localStorage.getItem("jee_streak_data");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setStreakData((prev) => (JSON.stringify(prev) === raw ? prev : parsed));
+        }
+      } catch {}
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   return (
-    <StreakContext.Provider
-      value={{
-        streakData,
-        todaySession,
-        todayProgress,
-        extendStreak,
-        canExtend,
-        extendsLeft,
-        resetStreak,
-        sessionState: activeSession.state,
-        sessionElapsedSeconds,
-        sessionStartTime: activeSession.startTime,
-        startSession,
-        pauseSession,
-        resumeSession,
-        endSession,
-        recordSectionTime,
-        completedSessions,
-      }}
-    >
+    <StreakContext.Provider value={value}>
       {children}
     </StreakContext.Provider>
   );

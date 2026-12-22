@@ -66,12 +66,17 @@ export function preloadAllRoutes() {
   });
 }
 
-// Background preload immediately on app initialization
+// Preload only key secondary routes gently when browser is idle (avoids saturating startup bandwidth)
 if (typeof window !== "undefined") {
+  const gentlePreload = () => {
+    HomePage.preload?.().catch(() => {});
+    setTimeout(() => AdminPage.preload?.().catch(() => {}), 800);
+    setTimeout(() => PDFPage.preload?.().catch(() => {}), 1600);
+  };
   if ("requestIdleCallback" in window) {
-    (window as any).requestIdleCallback(() => preloadAllRoutes(), { timeout: 1500 });
+    (window as any).requestIdleCallback(gentlePreload, { timeout: 3000 });
   } else {
-    setTimeout(() => preloadAllRoutes(), 200);
+    setTimeout(gentlePreload, 1500);
   }
 }
 import { MiniPlayer } from "@/components/MiniPlayer";

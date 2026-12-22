@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 
 interface LockdownContextType {
@@ -147,8 +147,13 @@ export function LockdownProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isActive]);
 
+  const value = useMemo(
+    () => ({ isActive, endTime, startLockdown, endLockdown, breakLockdown }),
+    [isActive, endTime, startLockdown, endLockdown, breakLockdown],
+  );
+
   return (
-    <LockdownContext.Provider value={{ isActive, endTime, startLockdown, endLockdown, breakLockdown }}>
+    <LockdownContext.Provider value={value}>
       {children}
     </LockdownContext.Provider>
   );

@@ -1,4 +1,4 @@
-import { createContext, useContext, ReactNode, useState, useEffect } from "react";
+import { createContext, useContext, ReactNode, useState, useEffect, useCallback, useMemo } from "react";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 
 export interface SelectedGoal {
@@ -124,7 +124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => mediaQuery.removeEventListener("change", handler);
   }, []);
 
-  const login = (username: string) => {
+  const login = useCallback((username: string) => {
     setUserState(username);
     try {
       localStorage.setItem("jee_user", JSON.stringify(username));
@@ -133,9 +133,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessionStorage.setItem("jee_session_active", "true");
       localStorage.setItem("jee_last_active", Date.now().toString());
     } catch {}
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setUserState(null);
     setSelectedGoal(null);
     try {
@@ -144,26 +144,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("jee_current_user");
       sessionStorage.removeItem("jee_session_active");
     } catch {}
-  };
+  }, [setSelectedGoal]);
 
-  const toggleTheme = () => {
-    const nextTheme = theme === "dark" ? "light" : "dark";
-    try {
-      localStorage.setItem("jee_theme_explicit", "true");
-      localStorage.setItem("jee_theme", JSON.stringify(nextTheme));
-      localStorage.setItem("theme", JSON.stringify(nextTheme));
-    } catch {}
-    setThemeState(nextTheme);
-  };
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const nextTheme = prev === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("jee_theme_explicit", "true");
+        localStorage.setItem("jee_theme", JSON.stringify(nextTheme));
+        localStorage.setItem("theme", JSON.stringify(nextTheme));
+      } catch {}
+      return nextTheme;
+    });
+  }, []);
 
-  const selectGoal = (goal: SelectedGoal | null) => {
+  const selectGoal = useCallback((goal: SelectedGoal | null) => {
     if (goal) {
       try {
         sessionStorage.removeItem("jee_skip_goal_prompt");
       } catch {}
     }
     setSelectedGoal(goal);
-  };
+  }, [setSelectedGoal]);
 
   // Auto-open goal selection for logged-in users without a goal
   // (skipped right after switching to an empty folder/storage so user can inspect or import a backup)
@@ -176,16 +178,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [user, selectedGoal]);
 
-  return (
-    <AppContext.Provider value={{ 
-      user, 
-      login, 
-      logout, 
-      theme, 
-      toggleTheme, 
-      selectedGoal, 
-      selectGoal, 
-      isGoalSelectionOpen, 
+  const value = useMemo(
+    () => ({
+      user,
+      login,
+      logout,
+      theme,
+      toggleTheme,
+      selectedGoal,
+      selectGoal,
+      isGoalSelectionOpen,
       setGoalSelectionOpen,
       viewMode,
       setViewMode,
@@ -194,9 +196,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
       videoViewMode,
       setVideoViewMode,
       savesViewMode,
-      setSavesViewMode
-    }}>
-      <div className={theme}>{children}</div>
+      setSavesViewMode,
+    }),
+    [
+      user,
+      login,
+      logout,
+      theme,
+      toggleTheme,
+      selectedGoal,
+      selectGoal,
+      isGoalSelectionOpen,
+      viewMode,
+      setViewMode,
+      pdfViewMode,
+      setPdfViewMode,
+      videoViewMode,
+      setVideoViewMode,
+      savesViewMode,
+      setSavesViewMode,
+    ],
+  );
+
+  return (
+    <AppContext.Provider value={value}>
+      {children}
     </AppContext.Provider>
   );
 }

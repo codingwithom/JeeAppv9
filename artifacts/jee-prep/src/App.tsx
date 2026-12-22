@@ -12,6 +12,7 @@ import { TagsProvider } from "@/context/TagsContext";
 import { VideoProvider } from "@/context/VideoContext";
 import { LockdownProvider, useLockdown } from "@/context/LockdownContext";
 import { VideoMiniPlayer } from "@/components/VideoMiniPlayer";
+import { PlaybackDiagnosticsPanel } from "@/components/PlaybackDiagnosticsPanel";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/LoginPage";
 import { Sidebar } from "@/components/Sidebar";
@@ -391,6 +392,7 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
         </div>
         <MiniPlayer />
         <VideoMiniPlayer />
+        <PlaybackDiagnosticsPanel />
       </main>
       <AnimatePresence>
         {isGoalSelectionOpen && (

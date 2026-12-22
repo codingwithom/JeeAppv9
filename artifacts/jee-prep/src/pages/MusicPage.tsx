@@ -1715,6 +1715,30 @@ export default function MusicPage() {
             <span className="hidden sm:inline">Search</span>
           </button>
         </div>
+        {musicCtx.lastPlaybackError && currentSong && (
+          <div className="mx-3 sm:mx-4 md:mx-6 mb-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-foreground/90">
+              {musicCtx.lastPlaybackError.message}
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              {currentSong.youtubeId && (
+                <a
+                  href={`#/video`}
+                  className="px-2.5 py-1 rounded-lg bg-primary text-primary-foreground font-semibold hover:opacity-90 transition-opacity"
+                >
+                  Open Video Player
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => musicCtx.retryLastSong?.()}
+                className="px-2.5 py-1 rounded-lg border border-border bg-background/80 hover:bg-background font-semibold transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
         {SongTableContent}
       </div>
     </motion.div>

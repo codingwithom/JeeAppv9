@@ -7,7 +7,18 @@ import { useVideoContext, VideoMiniState } from "@/context/VideoContext";
 import { useAppContext } from "@/context/AppContext";
 import { useToast } from "@/hooks/use-toast";
 import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
-import { resolveYouTubeDirectStream } from "@/utils/streamResolver";
+import {
+  defaultPlaybackManager,
+  createVideoProviders,
+  inferVideoFormatFromUrl,
+  mountYouTubeIframePlayer,
+  destroyYouTubeIframePlayer,
+  normalizeYouTubeId,
+  normalizeYouTubeUrl,
+  classifyPlaybackError,
+  type MediaSourceDescriptor,
+  type PlaybackError,
+} from "@/lib/playback";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -71,6 +82,14 @@ interface VideoLeafData {
   fileKey?: string;
   fileName?: string;
   url?: string;
+  // Backward-compatible multi-engine metadata
+  videoId?: string;
+  title?: string;
+  thumbnail?: string;
+  channelName?: string;
+  contentType?: "video";
+  preferredMode?: "video";
+  sources?: MediaSourceDescriptor[];
 }
 
 interface VideoSubSubsection {
@@ -125,30 +144,7 @@ const SECTION_COLORS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getYouTubeId(url: string): string | null {
-  try {
-    const u = new URL(url);
-    const h = u.hostname.toLowerCase();
-    const isYt =
-      h === "youtube.com" ||
-      h === "www.youtube.com" ||
-      h === "m.youtube.com" ||
-      h === "music.youtube.com" ||
-      h === "youtu.be" ||
-      h === "www.youtu.be" ||
-      h === "youtube-nocookie.com" ||
-      h === "www.youtube-nocookie.com";
-    if (!isYt) return null;
-    if (h.endsWith("youtu.be")) {
-      const id = u.pathname.slice(1).split(/[/?#]/)[0];
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-    }
-    const v = u.searchParams.get("v");
-    if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
-    const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/);
-    return m ? m[1] : null;
-  } catch {
-    return null;
-  }
+  return normalizeYouTubeId(url);
 }
 
 function getSourceLabel(videoType: string | null, src: string | null): string {
@@ -1793,114 +1789,191 @@ export default function VideoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLeafId, videoSrc]);
 
-  // ── YouTube player init with automatic alternate-host & direct-MP4 fallback ──
-  const [ytHost, setYtHost] = useState<"https://www.youtube.com" | "https://www.youtube-nocookie.com">("https://www.youtube.com");
-  const ytTriedAltRef = useRef<Set<string>>(new Set());
-  const [ytEmbedBlocked, setYtEmbedBlocked] = useState<{ videoId: string; code?: number; tryingStream: boolean } | null>(null);
+  // Register video providers once with PlaybackManager & coordinate mutual exclusion with Music
+  const readMediaRef = useRef(readMediaAsBlob);
+  readMediaRef.current = readMediaAsBlob;
 
   useEffect(() => {
-    setYtEmbedBlocked(null);
-    if (videoType !== "youtube" || !videoSrc) return;
-    const videoId = getYouTubeId(videoSrc);
-    if (!videoId) return;
-
-    let cancelled = false;
-    loadYouTubeApi().then(() => {
-      if (cancelled || !ytDivRef.current) return;
+    const providers = createVideoProviders({
+      readLocalBlob: (key) => readMediaRef.current(key),
+    });
+    for (const p of providers) {
+      defaultPlaybackManager.registry.register(p);
+    }
+    const unregisterStop = defaultPlaybackManager.registerModeStopHandler("video", () => {
+      if (videoRef.current) videoRef.current.pause();
       if (ytPlayerRef.current) {
-        try {
-          ytPlayerRef.current.destroy();
-        } catch {}
-        ytPlayerRef.current = null;
+        try { ytPlayerRef.current.pauseVideo?.(); } catch {}
       }
-
-      ytPlayerRef.current = new (window as any).YT.Player(ytDivRef.current, {
-        host: ytHost,
-        videoId,
-        playerVars: {
-          autoplay: 0,
-          controls: 0,
-          showinfo: 0,
-          rel: 0,
-          modestbranding: 1,
-          iv_load_policy: 3,
-          cc_load_policy: 1,
-          fs: 0,
-          disablekb: 1,
-          enablejsapi: 1,
-          playsinline: 1,
-          origin: window.location.origin,
-        },
-        events: {
-          onReady: (e: any) => {
-            try {
-              const iframe = e.target.getIframe?.();
-              if (iframe) iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-            } catch {}
-            setDuration(e.target.getDuration() || 0);
-            e.target.setVolume(volumeObjRef.current * 100);
-            if (mutedObjRef.current) e.target.mute();
-            else e.target.unMute();
-            e.target.setPlaybackRate(speedObjRef.current);
-            try { e.target.loadModule("captions"); } catch {}
-          },
-          onStateChange: (e: any) => {
-            const YT = (window as any).YT.PlayerState;
-            if (e.data === YT.PLAYING) {
-              setYtEmbedBlocked(null);
-              setIsPlaying(true);
-              setDuration(e.target.getDuration() || 0);
-            } else if (e.data === YT.PAUSED || e.data === YT.ENDED) {
-              setIsPlaying(false);
-            }
-          },
-          onError: async (ev: any) => {
-            if (cancelled) return;
-            const errCode = ev?.data;
-            setIsPlaying(false);
-            console.warn("[VideoPage] YouTube IFrame error:", errCode, videoId);
-
-            // Tier 1: retry once using alternate embed host (youtube-nocookie.com <-> youtube.com)
-            if (!ytTriedAltRef.current.has(videoId)) {
-              ytTriedAltRef.current.add(videoId);
-              setYtHost((prev) =>
-                prev === "https://www.youtube.com"
-                  ? "https://www.youtube-nocookie.com"
-                  : "https://www.youtube.com"
-              );
-              return;
-            }
-
-            // Tier 2: automatically try direct MP4 stream (Piped / Invidious / backend /api/video-stream)
-            setYtEmbedBlocked({ videoId, code: errCode, tryingStream: true });
-            const resolved = await resolveYouTubeDirectStream(videoId, "video");
-            if (cancelled) return;
-
-            if (resolved?.url) {
-              setYtEmbedBlocked(null);
-              setVideoType("html5");
-              setVideoSrc(resolved.url);
-              toast({
-                title: "Playing via direct stream",
-                description: "YouTube blocked embedding for this video, so we switched to direct playback automatically.",
-              });
-              return;
-            }
-
-            // Tier 3: show clean in-player action overlay
-            setYtEmbedBlocked({ videoId, code: errCode, tryingStream: false });
-          },
-        },
-      });
+      setIsPlaying(false);
     });
     return () => {
+      unregisterStop();
+      defaultPlaybackManager.stopMode("video", false);
+    };
+  }, []);
+
+  // ── Official YouTube IFrame player init (safe iframe creation fixes Error 153 & ref detachment) ──
+  const ytTriedAltRef = useRef<Set<string>>(new Set());
+  const [ytErrorInfo, setYtErrorInfo] = useState<{ videoId: string; error: PlaybackError } | null>(null);
+  const [ytRetryNonce, setYtRetryNonce] = useState(0);
+  const hlsInstanceRef = useRef<any>(null);
+
+  // Stop Music when Video starts playing (mutual exclusion)
+  useEffect(() => {
+    if (isPlaying) {
+      defaultPlaybackManager.stopMode("music", true);
+    }
+  }, [isPlaying]);
+
+  // HLS (.m3u8) support for direct HTML5 video URLs
+  useEffect(() => {
+    if (hlsInstanceRef.current) {
+      try { hlsInstanceRef.current.destroy(); } catch {}
+      hlsInstanceRef.current = null;
+    }
+    if (videoType !== "html5" || !videoSrc || !videoRef.current) return;
+    if (inferVideoFormatFromUrl(videoSrc) !== "hls") return;
+
+    const videoEl = videoRef.current;
+    if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+      videoEl.src = videoSrc;
+      return;
+    }
+
+    let cancelled = false;
+    import("hls.js").then(({ default: Hls }) => {
+      if (cancelled || !Hls.isSupported() || !videoRef.current) return;
+      const hls = new Hls({ enableWorker: true });
+      hlsInstanceRef.current = hls;
+      hls.loadSource(videoSrc);
+      hls.attachMedia(videoRef.current);
+    }).catch(() => {});
+
+    return () => {
       cancelled = true;
-      if (ytPlayerRef.current) {
-        try { ytPlayerRef.current.destroy(); } catch {}
-        ytPlayerRef.current = null;
+      if (hlsInstanceRef.current) {
+        try { hlsInstanceRef.current.destroy(); } catch {}
+        hlsInstanceRef.current = null;
       }
     };
-  }, [videoType, videoSrc, ytHost, toast]);
+  }, [videoType, videoSrc]);
+
+  useEffect(() => {
+    setYtErrorInfo(null);
+    if (videoType !== "youtube" || !videoSrc) return;
+    const videoId = getYouTubeId(videoSrc);
+    if (!videoId) {
+      setYtErrorInfo({
+        videoId: "",
+        error: classifyPlaybackError("Invalid YouTube video ID", { isYouTube: true, ytErrorCode: 2 }),
+      });
+      return;
+    }
+
+    let cancelled = false;
+    const host: "https://www.youtube.com" | "https://www.youtube-nocookie.com" =
+      ytTriedAltRef.current.has(videoId)
+        ? "https://www.youtube-nocookie.com"
+        : "https://www.youtube.com";
+
+    // Always start each video cleanly via fresh child iframe (fixes Error 153 & React ref detachment)
+    const mount = async () => {
+      if (!ytDivRef.current) return;
+      destroyYouTubeIframePlayer(ytPlayerRef.current, ytDivRef.current);
+      ytPlayerRef.current = null;
+
+      try {
+        const { player } = await mountYouTubeIframePlayer(ytDivRef.current, {
+          videoId,
+          host,
+          autoplay: false,
+          controls: false,
+          events: {
+            onReady: (e: any) => {
+              if (cancelled) return;
+              ytPlayerRef.current = e.target;
+              setDuration(e.target.getDuration?.() || 0);
+              try {
+                e.target.setVolume(volumeObjRef.current * 100);
+                if (mutedObjRef.current) e.target.mute();
+                else e.target.unMute();
+                e.target.setPlaybackRate(speedObjRef.current);
+                e.target.loadModule?.("captions");
+              } catch {}
+              defaultPlaybackManager.registry.recordSuccess(
+                host.includes("nocookie") ? "video-youtube-embed" : "video-youtube-iframe-api",
+                0,
+              );
+            },
+            onStateChange: (e: any) => {
+              if (cancelled) return;
+              const YT = (window as any).YT?.PlayerState;
+              if (!YT) return;
+              if (e.data === YT.PLAYING) {
+                setYtErrorInfo(null);
+                setIsPlaying(true);
+                setDuration(e.target.getDuration?.() || 0);
+              } else if (e.data === YT.PAUSED || e.data === YT.ENDED) {
+                setIsPlaying(false);
+              }
+            },
+            onError: (ev: any) => {
+              if (cancelled) return;
+              const errCode = ev?.data;
+              setIsPlaying(false);
+              const providerId = host.includes("nocookie")
+                ? "video-youtube-embed"
+                : "video-youtube-iframe-api";
+              const classified = classifyPlaybackError(
+                { message: `YouTube error ${errCode}`, ytErrorCode: errCode },
+                { providerId, isYouTube: true, ytErrorCode: errCode },
+              );
+              defaultPlaybackManager.registry.recordFailure(
+                providerId,
+                classified.category,
+                classified.code,
+                classified.backoffMs,
+                classified.category !== "embedding_disabled",
+              );
+
+              // Retry once with official youtube-nocookie.com embed only for non-disabled config errors
+              if (
+                !ytTriedAltRef.current.has(videoId) &&
+                classified.category !== "invalid_url" &&
+                classified.category !== "http_404"
+              ) {
+                ytTriedAltRef.current.add(videoId);
+                setYtRetryNonce((n) => n + 1);
+                return;
+              }
+
+              if (classified.markNonEmbeddable) {
+                defaultPlaybackManager.registry.markYouTubeNonEmbeddable(videoId);
+              }
+              setYtErrorInfo({ videoId, error: classified });
+            },
+          },
+        });
+        if (!cancelled) ytPlayerRef.current = player;
+      } catch (err) {
+        if (!cancelled) {
+          setYtErrorInfo({
+            videoId,
+            error: classifyPlaybackError(err, { providerId: "video-youtube-iframe-api", isYouTube: true }),
+          });
+        }
+      }
+    };
+
+    void mount();
+
+    return () => {
+      cancelled = true;
+      destroyYouTubeIframePlayer(ytPlayerRef.current, ytDivRef.current);
+      ytPlayerRef.current = null;
+    };
+  }, [videoType, videoSrc, ytRetryNonce]);
 
   // ── Progress polling + save resume ────────────────────────────────────────
   useEffect(() => {
@@ -4113,67 +4186,52 @@ export default function VideoPage() {
                             background: "transparent",
                           }}
                         />
-                        {ytEmbedBlocked && (
+                        {ytErrorInfo && (
                           <div className="absolute inset-0 z-40 bg-black/90 flex flex-col items-center justify-center p-6 text-center gap-3">
-                            {ytEmbedBlocked.tryingStream ? (
-                              <>
-                                <Loader2 className="h-8 w-8 text-primary animate-spin" />
-                                <p className="text-sm font-semibold text-white">
-                                  Switching to direct stream…
-                                </p>
-                                <p className="text-xs text-white/60 max-w-sm">
-                                  YouTube restricted embedding for this video (code {ytEmbedBlocked.code ?? "restricted"}). Trying direct playback automatically.
-                                </p>
-                              </>
-                            ) : (
-                              <>
-                                <Youtube className="h-9 w-9 text-red-400" />
-                                <p className="text-sm font-bold text-white">
-                                  YouTube blocks embedded playback for this video
-                                </p>
-                                <p className="text-xs text-white/65 max-w-md">
-                                  The video owner disabled playback on external websites (Error {ytEmbedBlocked.code ?? 150}) and no public direct stream mirror returned a playable MP4 right now.
-                                </p>
-                                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                                  <Button
-                                    size="sm"
-                                    className="gap-1.5 text-xs"
-                                    onClick={async () => {
-                                      setYtEmbedBlocked((p) => (p ? { ...p, tryingStream: true } : p));
-                                      const resolved = await resolveYouTubeDirectStream(ytEmbedBlocked.videoId, "video");
-                                      if (resolved?.url) {
-                                        setYtEmbedBlocked(null);
-                                        setVideoType("html5");
-                                        setVideoSrc(resolved.url);
-                                      } else {
-                                        setYtEmbedBlocked((p) => (p ? { ...p, tryingStream: false } : p));
-                                        toast({
-                                          title: "Direct stream unavailable",
-                                          description: "No mirror returned a playable stream for this video.",
-                                          variant: "destructive",
-                                        });
-                                      }
-                                    }}
-                                  >
-                                    Retry Direct Stream
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="gap-1.5 text-xs"
-                                    onClick={() =>
-                                      window.open(
-                                        `https://www.youtube.com/watch?v=${ytEmbedBlocked.videoId}`,
-                                        "_blank",
-                                        "noopener,noreferrer",
-                                      )
-                                    }
-                                  >
-                                    Open on YouTube
-                                  </Button>
-                                </div>
-                              </>
-                            )}
+                            <Youtube className="h-9 w-9 text-red-400" />
+                            <p className="text-sm font-bold text-white">
+                              {ytErrorInfo.error.category === "embedding_disabled"
+                                ? "Embedding disabled by video owner"
+                                : ytErrorInfo.error.code === 153
+                                  ? "YouTube configuration error (Error 153)"
+                                  : `Video playback error (${ytErrorInfo.error.code})`}
+                            </p>
+                            <p className="text-xs text-white/65 max-w-md">
+                              {ytErrorInfo.error.message}
+                              {ytErrorInfo.error.suggestedAction ? ` ${ytErrorInfo.error.suggestedAction}` : ""}
+                            </p>
+                            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                              <Button
+                                size="sm"
+                                className="gap-1.5 text-xs"
+                                onClick={() => {
+                                  if (ytErrorInfo.videoId) {
+                                    ytTriedAltRef.current.delete(ytErrorInfo.videoId);
+                                    defaultPlaybackManager.registry.clearNonEmbeddable(ytErrorInfo.videoId);
+                                  }
+                                  setYtErrorInfo(null);
+                                  setYtRetryNonce((n) => n + 1);
+                                }}
+                              >
+                                Retry Embed
+                              </Button>
+                              {ytErrorInfo.videoId && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  className="gap-1.5 text-xs"
+                                  onClick={() =>
+                                    window.open(
+                                      normalizeYouTubeUrl(ytErrorInfo.videoId),
+                                      "_blank",
+                                      "noopener,noreferrer",
+                                    )
+                                  }
+                                >
+                                  Open on YouTube
+                                </Button>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -4491,7 +4549,18 @@ export default function VideoPage() {
             }
             onYoutube={(url) => {
               const t = uploadTarget ?? replaceVideoTarget!;
-              applyVideoToLeaf(t, { type: "youtube", url });
+              const id = normalizeYouTubeId(url);
+              const canonicalUrl = id ? normalizeYouTubeUrl(id) : url;
+              applyVideoToLeaf(t, {
+                type: "youtube",
+                url: canonicalUrl,
+                videoId: id ?? undefined,
+                contentType: "video",
+                preferredMode: "video",
+                sources: id
+                  ? [{ id: `yt-${id}`, url: canonicalUrl, format: "youtube", authorized: true, isPrimary: true, label: "Official YouTube" }]
+                  : undefined,
+              });
               setUploadTarget(null);
               setReplaceVideoTarget(null);
               if (t.subSubId) setActiveLeafId(t.subSubId);
@@ -4523,8 +4592,23 @@ export default function VideoPage() {
               if (target) {
                 applyVideoToLeaf(target, {
                   type: "youtube",
-                  url: `https://www.youtube.com/watch?v=${videoId}`,
+                  url: normalizeYouTubeUrl(videoId),
+                  videoId,
                   fileName: title,
+                  title,
+                  thumbnail: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+                  contentType: "video",
+                  preferredMode: "video",
+                  sources: [
+                    {
+                      id: `yt-${videoId}`,
+                      url: normalizeYouTubeUrl(videoId),
+                      format: "youtube",
+                      authorized: true,
+                      isPrimary: true,
+                      label: "Official YouTube",
+                    },
+                  ],
                 });
                 if (target.subSubId) setActiveLeafId(target.subSubId);
                 else setActiveLeafId(target.subId);

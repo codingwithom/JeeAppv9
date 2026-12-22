@@ -6,6 +6,7 @@ import {
   useMemo,
   ReactNode,
 } from "react";
+import { defaultPlaybackManager, type MediaSourceDescriptor } from "@/lib/playback";
 
 export interface VideoMiniState {
   leafId: string;
@@ -19,6 +20,9 @@ export interface VideoMiniState {
   speed: number;
   volume: number;
   muted: boolean;
+  channelName?: string;
+  contentType?: "video";
+  sources?: MediaSourceDescriptor[];
 }
 
 interface VideoContextType {
@@ -34,6 +38,8 @@ export function VideoProvider({ children }: { children: ReactNode }) {
   const [miniState, setMiniState] = useState<VideoMiniState | null>(null);
 
   const activateMiniPlayer = useCallback((state: VideoMiniState) => {
+    // Mutual exclusion: never overlap Music and Video audio
+    defaultPlaybackManager.stopMode("music", true);
     setMiniState(state);
   }, []);
 

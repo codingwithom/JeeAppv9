@@ -3,31 +3,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Play, Pause, X, SkipBack, SkipForward } from "lucide-react";
 import { useVideoContext } from "@/context/VideoContext";
 
+import { normalizeYouTubeId } from "@/lib/playback";
+
 function getYouTubeId(url: string): string | null {
-  try {
-    const u = new URL(url);
-    const h = u.hostname.toLowerCase();
-    const isYt =
-      h === "youtube.com" ||
-      h === "www.youtube.com" ||
-      h === "m.youtube.com" ||
-      h === "music.youtube.com" ||
-      h === "youtu.be" ||
-      h === "www.youtu.be" ||
-      h === "youtube-nocookie.com" ||
-      h === "www.youtube-nocookie.com";
-    if (!isYt) return null;
-    if (h.endsWith("youtu.be")) {
-      const id = u.pathname.slice(1).split(/[/?#]/)[0];
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-    }
-    const v = u.searchParams.get("v");
-    if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
-    const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/);
-    return m ? m[1] : null;
-  } catch {
-    return null;
-  }
+  return normalizeYouTubeId(url);
 }
 
 function fmt(s: number) {
@@ -183,9 +162,10 @@ export function VideoMiniPlayer() {
           )}
           {miniState.videoType === "youtube" && ytId && (
             <iframe
-              src={`https://www.youtube-nocookie.com/embed/${ytId}?start=${Math.floor(miniState.currentTime)}&autoplay=1&rel=0&modestbranding=1&controls=1`}
+              src={`https://www.youtube-nocookie.com/embed/${ytId}?start=${Math.floor(miniState.currentTime)}&autoplay=1&rel=0&modestbranding=1&controls=1&playsinline=1`}
               className="w-full h-full border-0"
-              allow="autoplay; fullscreen"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
               allowFullScreen
             />
           )}

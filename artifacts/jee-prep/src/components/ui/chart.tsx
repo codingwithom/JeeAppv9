@@ -65,12 +65,15 @@ const ChartContainer = React.forwardRef<
 })
 ChartContainer.displayName = "Chart"
 
+const SAFE_KEY_RE = /^[a-zA-Z0-9_-]+$/
+const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|oklch)\([0-9.,%\s/\-]+\)|var\(--[a-zA-Z0-9_-]+\)|[a-zA-Z]{3,20})$/
+
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   const colorConfig = Object.entries(config).filter(
-    ([, config]) => config.theme || config.color
+    ([key, cfg]) => SAFE_KEY_RE.test(key) && (cfg.theme || cfg.color)
   )
 
-  if (!colorConfig.length) {
+  if (!colorConfig.length || !SAFE_KEY_RE.test(id)) {
     return null
   }
 
@@ -86,8 +89,11 @@ ${colorConfig
     const color =
       itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ||
       itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
+    return color && SAFE_COLOR_RE.test(color.trim())
+      ? `  --color-${key}: ${color.trim()};`
+      : null
   })
+  .filter(Boolean)
   .join("\n")}
 }
 `

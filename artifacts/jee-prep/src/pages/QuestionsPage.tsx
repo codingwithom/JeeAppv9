@@ -28,6 +28,17 @@ import {
   SlidersHorizontal
 } from "lucide-react";
 import { useAppContext, SelectedGoal } from "@/context/AppContext";
+
+function stripHtmlToText(html: string): string {
+  if (!html) return "";
+  if (typeof DOMParser !== "undefined") {
+    try {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+    } catch {}
+  }
+  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -1794,9 +1805,9 @@ export default function QuestionsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="line-clamp-2 leading-relaxed text-muted-foreground text-[11px]" dangerouslySetInnerHTML={{
-                        __html: (q.content || `Question ${idx + 1}`).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 90)
-                      }} />
+                      <div className="line-clamp-2 leading-relaxed text-muted-foreground text-[11px]">
+                        {stripHtmlToText(q.content || `Question ${idx + 1}`).slice(0, 90)}
+                      </div>
                     </div>
                   </button>
                 );
@@ -2152,9 +2163,9 @@ export default function QuestionsPage() {
                       <span className="text-[10px] text-primary block truncate font-medium">
                         {q.paperTitle || "IIT-JEE"}
                       </span>
-                      <div className="line-clamp-2 leading-relaxed" dangerouslySetInnerHTML={{
-                        __html: (q.question?.en?.content || `Question ${idx + 1}`).replace(/<[^>]+>/g, " ").slice(0, 80)
-                      }} />
+                      <div className="line-clamp-2 leading-relaxed">
+                        {stripHtmlToText(q.question?.en?.content || `Question ${idx + 1}`).slice(0, 80)}
+                      </div>
                     </div>
                   </button>
                 );

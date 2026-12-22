@@ -251,12 +251,60 @@ function timeAgo(dateString) {
   }
 }
 
-// ─── YOUTUBE URL PARSERS ──────────────────────────────────────────────────────
+// ─── YOUTUBE & URL SAFETY PARSERS ─────────────────────────────────────────────
+const YT_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+function isYouTubeHost(hostname) {
+  const h = hostname.toLowerCase();
+  return h === "youtube.com" || h === "www.youtube.com" || h === "m.youtube.com" || h === "music.youtube.com" || h === "youtu.be" || h === "www.youtu.be" || h === "youtube-nocookie.com" || h === "www.youtube-nocookie.com";
+}
+
+function isSafeExternalUrl(rawUrl) {
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { return false; }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "metadata.google.internal"
+  ) return false;
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (
+      a === 0 || a === 10 || a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) return false;
+  }
+  if (host.includes(":")) {
+    if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) return false;
+  }
+  return true;
+}
+
 function extractVideoId(url) {
   try {
     const u = new URL(url);
-    if (u.hostname.includes("youtube.com")) return u.searchParams.get("v");
-    if (u.hostname === "youtu.be") return u.pathname.slice(1).split(/[?#]/)[0] || null;
+    const host = u.hostname.toLowerCase();
+    if (!isYouTubeHost(host)) return null;
+    if (host === "youtu.be" || host === "www.youtu.be") {
+      const id = u.pathname.slice(1).split(/[/?#]/)[0];
+      return id && YT_VIDEO_ID_RE.test(id) ? id : null;
+    }
+    const v = u.searchParams.get("v");
+    if (v && YT_VIDEO_ID_RE.test(v)) return v;
+    const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([a-zA-Z0-9_-]{11})/);
+    if (m) return m[1];
   } catch { /* ignore */ }
   return null;
 }
@@ -267,10 +315,19 @@ function extractListId(url) {
 
 function detectType(url) {
   if (!url || typeof url !== "string") return "unknown";
-  if (url.includes("spotify.com/track/")) return "sp_track";
-  if (url.includes("spotify.com/playlist/")) return "sp_playlist";
-  if (url.includes("youtube.com/playlist") || url.includes("list=")) return "yt_playlist";
-  if (url.includes("youtube.com/watch") || url.includes("youtu.be/")) return "yt_video";
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    if (host === "open.spotify.com") {
+      if (u.pathname.startsWith("/track/")) return "sp_track";
+      if (u.pathname.startsWith("/playlist/")) return "sp_playlist";
+    }
+    if (isYouTubeHost(host)) {
+      // Check watch?v= / shorts / youtu.be BEFORE list= so Mix/Playlist video links resolve as videos
+      if (extractVideoId(url)) return "yt_video";
+      if (u.pathname.includes("/playlist") || u.searchParams.has("list")) return "yt_playlist";
+    }
+  } catch {}
   return "unknown";
 }
 
@@ -1495,7 +1552,7 @@ async function fetchOgImage(url) {
 async function handleSearch(q, df) {
   const encoded = encodeURIComponent(q);
   let searchUrl = `https://html.duckduckgo.com/html/?q=${encoded}`;
-  if (df) searchUrl += `&df=${df}`;
+  if (df && ["d", "w", "m", "y"].includes(df)) searchUrl += `&df=${encodeURIComponent(df)}`;
 
   const response = await fetch(searchUrl, {
     headers: BROWSER_HEADERS,
@@ -1866,9 +1923,11 @@ async function handleScrape(targetUrl) {
   }
 
   // 2. GitHub Raw Code
-  if (cleanUrl.includes("github.com/") && cleanUrl.includes("/blob/")) {
+  let parsedClean = null;
+  try { parsedClean = new URL(cleanUrl); } catch {}
+  if (parsedClean && parsedClean.hostname === "github.com" && parsedClean.pathname.includes("/blob/")) {
     try {
-      const rawUrl = cleanUrl.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/");
+      const rawUrl = `https://raw.githubusercontent.com${parsedClean.pathname.replace("/blob/", "/")}`;
       const res = await fetch(rawUrl, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(8000) });
       if (res.ok) {
         let code = await res.text();
@@ -1878,7 +1937,10 @@ async function handleScrape(targetUrl) {
     } catch (e) {}
   }
 
-  // 3. Generic Web Page
+  // 3. Generic Web Page (SSRF protected)
+  if (!isSafeExternalUrl(cleanUrl)) {
+    throw new Error("Disallowed or invalid URL");
+  }
   const response = await fetch(cleanUrl, {
     headers: BROWSER_HEADERS,
     signal: AbortSignal.timeout(9000)
@@ -1954,9 +2016,10 @@ function unflatten(parsed) {
       }
       return array;
     }
-    const object = {};
+    const object = Object.create(null);
     hydrated[index] = object;
-    for (const key in value) {
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
       if (value[key] !== -1) object[key] = hydrate(value[key]);
     }
     return object;
@@ -2085,8 +2148,11 @@ async function getPyqQuestionByPermalink(permalink) {
   return data;
 }
 
-// ─── UNIVERSAL CORS PROXY ─────────────────────────────────────────────────────
+// ─── UNIVERSAL CORS PROXY (SSRF-hardened, no credential forwarding) ──────────
 async function handleProxy(targetUrl, request) {
+  if (!isSafeExternalUrl(targetUrl)) {
+    return jsonResponse({ error: "Disallowed or invalid target URL" }, 400);
+  }
   const reqUrl = new URL(targetUrl);
   const fetchHeaders = {
     "User-Agent": BROWSER_HEADERS["User-Agent"],
@@ -2094,15 +2160,6 @@ async function handleProxy(targetUrl, request) {
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": reqUrl.origin + "/"
   };
-  if (request.headers.get("authorization")) {
-    fetchHeaders["Authorization"] = request.headers.get("authorization");
-  }
-  if (request.headers.get("client-id")) {
-    fetchHeaders["client-id"] = request.headers.get("client-id");
-  }
-  if (request.headers.get("client-type")) {
-    fetchHeaders["client-type"] = request.headers.get("client-type");
-  }
 
   const response = await fetch(targetUrl, {
     method: request.method,
@@ -2114,7 +2171,7 @@ async function handleProxy(targetUrl, request) {
   const contentType = response.headers.get("content-type") || "";
   const headers = new Headers(CORS_HEADERS);
   headers.set("Content-Type", contentType);
-  headers.set("X-Frame-Options", "ALLOWALL");
+  headers.set("X-Content-Type-Options", "nosniff");
 
   if (contentType.includes("text/html")) {
     let html = await response.text();
@@ -2335,28 +2392,6 @@ export default {
       }
     }
 
-    if (pathname === "/api/pw-debug-test") {
-      try {
-        const token = await getPwToken().catch(e => "err: " + e.message);
-        const batchId = "698ad3519549b300a5e1cc6a";
-        const subjectId = "69b5698ee506a608ee297ed1";
-        const chapterId = "69dc843271d06abbf386976d";
-        const chapRes = await fetchChapterContents(batchId, subjectId, chapterId, token, true, "Circular Motion");
-
-        return jsonResponse({
-          tokenLen: token ? token.length : 0,
-          tokenPrefix: token ? token.slice(0, 20) : "",
-          chapLecturesCount: chapRes?.lectures?.length || 0,
-          chapTotalLectures: chapRes?.totalLectures || 0,
-          chapTotalNotes: chapRes?.totalNotes || 0,
-          chapTotalDpps: chapRes?.totalDpps || 0,
-          firstLecture: chapRes?.lectures?.[0]?.title || null
-        });
-      } catch (err) {
-        return jsonResponse({ error: err.message, stack: err.stack }, 500);
-      }
-    }
-
     // 6. PW Schedule (Official Weekly + Free Schedules + Live Attachments)
     if (cleanPath === "/api/pw-schedule" || cleanPath === "/api/pw-batch-schedule") {
       const batchId = (url.searchParams.get("batchId") || "").replace(/[/\\]+$/, "").trim();
@@ -2424,13 +2459,34 @@ export default {
         }
       }
 
+      if (type === "sp_track") {
+        try {
+          const oembed = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(4000) });
+          if (oembed.ok) {
+            const d = await oembed.json();
+            return jsonResponse({
+              type: "track",
+              title: cleanTitle(d?.title || "Spotify Track"),
+              artist: cleanTitle(d?.author_name || "Spotify"),
+              thumbnail: d?.thumbnail_url || "",
+              duration: 0,
+              streamUrl: `/api/stream?url=${encodeURIComponent(targetUrl)}`
+            });
+          }
+        } catch {}
+        return jsonResponse({ error: "Unable to resolve Spotify track" }, 404);
+      }
+
       if (type === "yt_video") {
         const videoId = extractVideoId(targetUrl);
-        const clean = stripToVideoUrl(targetUrl);
+        if (!videoId || !YT_VIDEO_ID_RE.test(videoId)) {
+          return jsonResponse({ error: "Invalid YouTube video ID" }, 400);
+        }
+        const clean = `https://www.youtube.com/watch?v=${videoId}`;
         let title = "YouTube Video";
         let author = "YouTube";
+        let duration = 0;
 
-        // Strategy A: Noembed resolver
         try {
           const oembed = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(clean)}`, { signal: AbortSignal.timeout(4000) });
           if (oembed.ok) {
@@ -2442,19 +2498,22 @@ export default {
           }
         } catch (e) {}
 
-        // Strategy B: Invidious resolver if title not resolved
-        if (title === "YouTube Video" && videoId) {
-          const mirrors = ["https://inv.thepixora.com", "https://invidious.f5.si"];
+        if (title === "YouTube Video" || duration === 0) {
+          const mirrors = [
+            "https://inv.thepixora.com",
+            "https://invidious.f5.si",
+            "https://invidious.tiekoetter.com",
+            "https://invidious.nerdvpn.de",
+          ];
           for (const m of mirrors) {
             try {
-              const res = await fetch(`${m}/api/v1/videos/${videoId}`, { signal: AbortSignal.timeout(3000) });
+              const res = await fetch(`${m}/api/v1/videos/${videoId}`, { signal: AbortSignal.timeout(2500) });
               if (res.ok) {
                 const data = await res.json();
-                if (data.title) {
-                  title = cleanTitle(data.title);
-                  author = cleanTitle(data.author || "YouTube");
-                  break;
-                }
+                if (data.title && title === "YouTube Video") title = cleanTitle(data.title);
+                if (data.author && author === "YouTube") author = cleanTitle(data.author);
+                if (data.lengthSeconds) duration = Number(data.lengthSeconds) || 0;
+                break;
               }
             } catch (e) {}
           }
@@ -2466,7 +2525,7 @@ export default {
           title,
           artist: author,
           thumbnail: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
-          duration: 0,
+          duration,
           streamUrl: `/api/stream?url=${encodeURIComponent(clean)}`
         });
       }
@@ -2486,13 +2545,28 @@ export default {
       }
     }
 
-    // 11. Media Stream Proxy
+    // 11. Media Stream Proxy (multi-mirror fallback for reliability)
     if (pathname === "/api/stream") {
       const targetUrl = (url.searchParams.get("url") || "").trim();
       if (!targetUrl) return jsonResponse({ error: "url param required" }, 400);
       const vId = extractVideoId(targetUrl);
-      if (vId) {
-        return Response.redirect(`https://inv.thepixora.com/latest_version?id=${vId}&itag=140`, 302);
+      if (vId && YT_VIDEO_ID_RE.test(vId)) {
+        const mirrors = [
+          `https://invidious.f5.si/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
+          `https://invidious.tiekoetter.com/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
+          `https://inv.thepixora.com/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
+          `https://invidious.nerdvpn.de/latest_version?id=${encodeURIComponent(vId)}&itag=140`,
+        ];
+        for (const streamUrl of mirrors) {
+          try {
+            const probe = await fetch(streamUrl, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(2500) });
+            if (probe.ok || probe.status === 206) {
+              return Response.redirect(streamUrl, 302);
+            }
+          } catch {}
+        }
+        // Fallback redirect to first mirror if HEAD probes are blocked
+        return Response.redirect(mirrors[0], 302);
       }
       return jsonResponse({ error: "Unable to resolve stream source" }, 400);
     }

@@ -4561,10 +4561,21 @@ Here is the raw transcription:
                    <div className="prose dark:prose-invert prose-p:leading-relaxed prose-pre:bg-muted prose-pre:border prose-pre:border-border max-w-none w-full prose-table:w-full prose-table:border-collapse prose-th:border prose-th:border-border prose-th:p-2 prose-td:border prose-td:border-border prose-td:p-2 prose-img:rounded-xl prose-img:max-h-[350px] prose-img:w-auto prose-img:object-contain prose-a:text-blue-500 hover:prose-a:text-blue-600 transition-colors">
                      {m.iframeUrls && m.iframeUrls.length > 0 && (
                         <div className="flex flex-wrap gap-3 mb-3">
-                          {m.iframeUrls.map((url, idx) => (
+                          {m.iframeUrls
+                            .filter((url) => {
+                              try {
+                                const u = new URL(url, window.location.origin);
+                                return u.protocol === "https:" || u.protocol === "http:";
+                              } catch {
+                                return false;
+                              }
+                            })
+                            .map((url, idx) => (
                             <div key={idx} className="relative w-full max-w-[320px] h-[320px] rounded-2xl border border-border bg-muted/30 overflow-hidden shadow-sm flex items-center justify-center">
                               <iframe
                                 src={url}
+                                sandbox="allow-scripts allow-forms allow-popups"
+                                referrerPolicy="no-referrer"
                                 style={{
                                   width: "100%",
                                   height: "100%",

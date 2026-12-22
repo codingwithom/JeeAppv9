@@ -22,8 +22,6 @@ const ALLOWED_ORIGINS = [
   "http://omnetwork.in",
   "https://www.omnetwork.in",
   "http://www.omnetwork.in",
-  "https://omnetwork.in/v4",
-  "http://omnetwork.in/v4",
   "http://localhost:21847",
   "http://localhost:3000",
   "http://localhost:5173",
@@ -34,22 +32,34 @@ const ALLOWED_ORIGINS = [
   "http://127.0.0.1:8080"
 ];
 
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    const full = u.origin.toLowerCase();
+    const host = u.hostname.toLowerCase();
+    if (ALLOWED_ORIGINS.includes(full)) return true;
+    if (
+      host === "stude.is-best.net" ||
+      host.endsWith(".stude.is-best.net") ||
+      host === "omnetwork.in" ||
+      host.endsWith(".omnetwork.in") ||
+      host.endsWith(".stude.workers.dev") ||
+      host === "localhost" ||
+      host === "127.0.0.1"
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 app.use(cors({
   origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    const normalized = origin.toLowerCase();
-    const isAllowed =
-      ALLOWED_ORIGINS.some(o => normalized === o.toLowerCase() || normalized.startsWith(o.toLowerCase())) ||
-      normalized.includes("stude.is-best.net") ||
-      normalized.includes("is-best.net") ||
-      normalized.includes("omnetwork.in") ||
-      normalized.includes("localhost") ||
-      normalized.includes("127.0.0.1");
-
-    if (isAllowed) {
+    if (isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    return callback(null, true);
+    return callback(null, false);
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"],
@@ -65,11 +75,90 @@ app.use(cors({
   exposedHeaders: ["Content-Length", "Content-Range", "Accept-Ranges"]
 }));
 
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  next();
+});
+
+const rateLimitMap = new Map();
+app.use("/api/", (req, res, next) => {
+  const ip = (req.headers["x-forwarded-for"]?.toString().split(",")[0] || req.socket.remoteAddress || "anon").trim();
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxReq = 180;
+  let rec = rateLimitMap.get(ip);
+  if (!rec || now - rec.start > windowMs) {
+    rec = { start: now, count: 0 };
+    rateLimitMap.set(ip, rec);
+  }
+  rec.count++;
+  if (rateLimitMap.size > 5000) {
+    for (const [k, v] of rateLimitMap.entries()) {
+      if (now - v.start > windowMs) rateLimitMap.delete(k);
+    }
+  }
+  if (rec.count > maxReq) {
+    return res.status(429).json({ error: "Too many requests. Please slow down." });
+  }
+  next();
+});
+
 // Preflight is handled by app.use(cors(...)), explicit handler for Express 5 compatibility
 app.options("/{*path}", cors());
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+function isSafeExternalUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "metadata.google.internal"
+  ) {
+    return false;
+  }
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) {
+      return false;
+    }
+  }
+  if (host.includes(":")) {
+    if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80") || host.startsWith("::ffff:127.") || host.startsWith("::ffff:10.") || host.startsWith("::ffff:169.254.") || host.startsWith("::ffff:192.168.")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function escapeJsonForScript(obj) {
+  return JSON.stringify(obj).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
 
 
 // ─── HELPER FUNCTIONS ────────────────────────────────────────────────────────
@@ -97,6 +186,7 @@ function cleanHtmlToText(html) {
 
 async function fetchOgImage(url) {
   try {
+    if (!isSafeExternalUrl(url)) return "";
     const response = await fetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -127,15 +217,30 @@ async function fetchOgImage(url) {
 }
 
 // ─── URL DETECTION ──────────────────────────────────────────────────────────
+const YT_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+function isYouTubeHost(hostname) {
+  const h = hostname.toLowerCase();
+  return h === "youtube.com" || h === "www.youtube.com" || h === "m.youtube.com" || h === "music.youtube.com" || h === "youtu.be" || h === "www.youtu.be" || h === "youtube-nocookie.com" || h === "www.youtube-nocookie.com";
+}
+
 function detectType(url) {
-  if (url.includes("youtu.be/") || url.includes("youtube.com/watch")) {
-    if (url.includes("list=")) return "yt_playlist";
-    return "yt_video";
-  }
-  if (url.includes("youtube.com/playlist")) return "yt_playlist";
-  if (url.includes("open.spotify.com/track")) return "sp_track";
-  if (url.includes("open.spotify.com/playlist")) return "sp_playlist";
-  if (url.includes("open.spotify.com/album")) return "sp_album";
+  if (!url || typeof url !== "string") return "unknown";
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    if (isYouTubeHost(host)) {
+      const v = extractVideoId(url);
+      if (v) return "yt_video";
+      if (u.pathname.includes("/playlist") || u.searchParams.has("list")) return "yt_playlist";
+      return "unknown";
+    }
+    if (host === "open.spotify.com") {
+      if (u.pathname.startsWith("/track/")) return "sp_track";
+      if (u.pathname.startsWith("/playlist/")) return "sp_playlist";
+      if (u.pathname.startsWith("/album/")) return "sp_album";
+    }
+  } catch {}
   return "unknown";
 }
 
@@ -146,23 +251,24 @@ function extractListId(url) {
 function extractVideoId(url) {
   try {
     const u = new URL(url);
-    if (u.hostname.includes("youtube.com")) return u.searchParams.get("v");
-    if (u.hostname === "youtu.be") return u.pathname.slice(1).split(/[?#]/)[0] || null;
+    const host = u.hostname.toLowerCase();
+    if (!isYouTubeHost(host)) return null;
+    if (host === "youtu.be" || host === "www.youtu.be") {
+      const id = u.pathname.slice(1).split(/[/?#]/)[0];
+      return id && YT_VIDEO_ID_RE.test(id) ? id : null;
+    }
+    const v = u.searchParams.get("v");
+    if (v && YT_VIDEO_ID_RE.test(v)) return v;
+    const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([a-zA-Z0-9_-]{11})/);
+    if (m) return m[1];
   } catch { /* ignore */ }
   return null;
 }
 
 function stripToVideoUrl(url) {
-  try {
-    const u = new URL(url);
-    const v = u.searchParams.get("v");
-    if (v) return `https://www.youtube.com/watch?v=${v}`;
-    if (url.includes("youtu.be/")) {
-      const id = url.split("youtu.be/")[1]?.split(/[?#]/)[0];
-      if (id) return `https://www.youtube.com/watch?v=${id}`;
-    }
-  } catch { /* keep original */ }
-  return url;
+  const id = extractVideoId(url);
+  if (id) return `https://www.youtube.com/watch?v=${id}`;
+  return null;
 }
 
 async function searchYt(query) {
@@ -178,16 +284,50 @@ function extToMime(ext) {
   return "audio/webm";
 }
 
-// ─── AUDIO CACHE ──────────────────────────────────────────────────────────────
+// ─── AUDIO CACHE (keyed by validated 11-char video ID, byte-capped) ─────────
 const audioCache = new Map();
+const MAX_AUDIO_CACHE_ITEMS = 3;
+const MAX_AUDIO_CACHE_BYTES = 45 * 1024 * 1024;
+const MAX_SINGLE_AUDIO_BYTES = 25 * 1024 * 1024;
 
-function serveFromBuffer(buffer, ext, req, res) {
+function detectAudioMimeFromChunk(buf) {
+  if (!buf || buf.length < 12) return "audio/webm";
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return "audio/webm";
+  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return "audio/ogg";
+  if ((buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)) return "audio/mpeg";
+  if (buf.slice(4, 8).toString("ascii") === "ftyp") return "audio/mp4";
+  return "audio/webm";
+}
+
+function getTotalCachedBytes() {
+  let total = 0;
+  for (const val of audioCache.values()) {
+    if (val.status === "ready" && val.buffer) total += val.buffer.length;
+  }
+  return total;
+}
+
+function evictAudioCacheIfNeeded() {
+  const readyKeys = [];
+  for (const [key, val] of audioCache.entries()) {
+    if (val.status === "ready") {
+      readyKeys.push({ key, lastAccessed: val.lastAccessed || 0 });
+    }
+  }
+  readyKeys.sort((a, b) => a.lastAccessed - b.lastAccessed);
+  while (readyKeys.length > 0 && (readyKeys.length > MAX_AUDIO_CACHE_ITEMS || getTotalCachedBytes() > MAX_AUDIO_CACHE_BYTES)) {
+    const oldest = readyKeys.shift();
+    audioCache.delete(oldest.key);
+  }
+}
+
+function serveFromBuffer(buffer, mimeType, req, res) {
+  if (res.destroyed || res.writableEnded) return;
   const totalSize = buffer.length;
-  const mimeType = extToMime(ext);
   const rangeHeader = req.headers.range;
 
   res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("Content-Type", mimeType);
+  res.setHeader("Content-Type", mimeType || "audio/webm");
   res.setHeader("Cache-Control", "no-store");
 
   if (rangeHeader) {
@@ -197,7 +337,7 @@ function serveFromBuffer(buffer, ext, req, res) {
     const start = match[1] ? parseInt(match[1], 10) : 0;
     const end = match[2] ? Math.min(parseInt(match[2], 10), totalSize - 1) : totalSize - 1;
 
-    if (start > end || start >= totalSize) {
+    if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= totalSize) {
       res.status(416).setHeader("Content-Range", `bytes */${totalSize}`).end();
       return;
     }
@@ -214,36 +354,28 @@ function serveFromBuffer(buffer, ext, req, res) {
   }
 }
 
-function streamAndCache(ytUrl, req, res) {
-  const existing = audioCache.get(ytUrl);
+function streamAndCache(videoId, req, res) {
+  if (!videoId || !YT_VIDEO_ID_RE.test(videoId)) {
+    res.status(400).json({ error: "Invalid video ID" });
+    return;
+  }
+  const safeUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const existing = audioCache.get(videoId);
 
   if (existing?.status === "ready" && existing.buffer) {
     existing.lastAccessed = Date.now();
-    serveFromBuffer(existing.buffer, existing.ext, req, res);
+    serveFromBuffer(existing.buffer, existing.mimeType, req, res);
     return;
-  }
-
-  if (req.headers.range) {
-    if (existing?.status === "downloading") {
-      existing.listeners.push(() => {
-        const e = audioCache.get(ytUrl);
-        if (e?.status === "ready" && e.buffer) {
-          serveFromBuffer(e.buffer, e.ext, req, res);
-        } else {
-          if (!res.headersSent) res.status(503).json({ error: "Audio not cached yet" });
-        }
-      });
-      return;
-    }
   }
 
   if (existing?.status === "downloading") {
     existing.listeners.push(() => {
-      const e = audioCache.get(ytUrl);
+      if (res.destroyed || res.writableEnded) return;
+      const e = audioCache.get(videoId);
       if (e?.status === "ready" && e.buffer) {
-        serveFromBuffer(e.buffer, e.ext, req, res);
-      } else {
-        if (!res.headersSent) res.status(503).json({ error: "Download failed" });
+        serveFromBuffer(e.buffer, e.mimeType, req, res);
+      } else if (!res.headersSent) {
+        res.status(503).json({ error: "Audio stream unavailable" });
       }
     });
     return;
@@ -251,85 +383,97 @@ function streamAndCache(ytUrl, req, res) {
 
   const entry = {
     status: "downloading",
-    ext: "mp4",
+    mimeType: "audio/webm",
     chunks: [],
+    totalBytes: 0,
+    overflowed: false,
     listeners: [],
     lastAccessed: Date.now(),
   };
-  audioCache.set(ytUrl, entry);
+  audioCache.set(videoId, entry);
 
   const ytdlp = spawn("yt-dlp", [
-    "-f", "bestaudio/best",
+    "-f", "bestaudio[ext=m4a]/bestaudio/best",
     "--no-playlist",
     "--quiet",
     "--no-warnings",
     "-o", "-",
-    ytUrl,
+    "--",
+    safeUrl,
   ]);
 
   let headersSent = false;
-  let stderrBuf = "";
+  let clientClosed = false;
 
-  ytdlp.stderr.on("data", (d) => { stderrBuf += d.toString(); });
+  const onClientClose = () => {
+    clientClosed = true;
+    if (entry.listeners.length === 0 && !res.writableEnded) {
+      try { ytdlp.kill("SIGKILL"); } catch {}
+    }
+  };
+  req.on("close", onClientClose);
+
+  ytdlp.stderr.on("data", () => {});
 
   ytdlp.stdout.on("data", (chunk) => {
-    entry.chunks.push(chunk);
+    if (!entry.overflowed) {
+      entry.totalBytes += chunk.length;
+      if (entry.totalBytes <= MAX_SINGLE_AUDIO_BYTES) {
+        entry.chunks.push(chunk);
+      } else {
+        entry.overflowed = true;
+        entry.chunks = [];
+      }
+    }
 
-    if (!headersSent) {
+    if (!headersSent && !clientClosed && !res.destroyed) {
+      entry.mimeType = detectAudioMimeFromChunk(chunk);
       headersSent = true;
-      res.setHeader("Content-Type", extToMime(entry.ext));
+      res.setHeader("Content-Type", entry.mimeType);
       res.setHeader("Cache-Control", "no-store");
     }
-    if (!res.writableEnded) res.write(chunk);
+    if (!clientClosed && !res.destroyed && !res.writableEnded) {
+      res.write(chunk);
+    }
   });
 
   ytdlp.on("close", (code) => {
-    if (code === 0 && entry.chunks.length > 0) {
+    req.off("close", onClientClose);
+    if (code === 0 && !entry.overflowed && entry.chunks.length > 0) {
       entry.buffer = Buffer.concat(entry.chunks);
       entry.status = "ready";
       entry.chunks = [];
       entry.lastAccessed = Date.now();
-
-      // Perform LRU Eviction check: Keep max 3 ready items in memory
-      const readyKeys = [];
-      for (const [key, val] of audioCache.entries()) {
-        if (val.status === "ready") {
-          readyKeys.push({ key, lastAccessed: val.lastAccessed || 0 });
-        }
-      }
-
-      if (readyKeys.length > 3) {
-        readyKeys.sort((a, b) => a.lastAccessed - b.lastAccessed);
-        const evictCount = readyKeys.length - 3;
-        for (let i = 0; i < evictCount; i++) {
-          audioCache.delete(readyKeys[i].key);
-          console.log(`[Cache Eviction] Evicted old audio buffer for: ${readyKeys[i].key}`);
-        }
-      }
+      evictAudioCacheIfNeeded();
     } else {
-      entry.status = "error";
-      entry.error = stderrBuf.replace(/WARNING:[^\n]+\n/g, "").trim() || `yt-dlp exit ${code}`;
-      if (!headersSent) {
-        res.status(500).json({ error: entry.error });
+      audioCache.delete(videoId);
+      if (!headersSent && !res.headersSent && !res.destroyed) {
+        res.status(500).json({ error: "Failed to stream audio" });
       }
     }
 
-    if (!res.writableEnded) res.end();
+    if (!res.destroyed && !res.writableEnded) res.end();
 
-    entry.listeners.forEach((l) => l());
+    const listeners = entry.listeners;
     entry.listeners = [];
+    listeners.forEach((l) => {
+      try { l(); } catch {}
+    });
   });
 
-  ytdlp.on("error", (err) => {
-    entry.status = "error";
-    entry.error = err.message;
-    if (!headersSent && !res.headersSent) {
-      res.status(500).json({ error: err.message });
-    } else if (!res.writableEnded) {
+  ytdlp.on("error", () => {
+    req.off("close", onClientClose);
+    audioCache.delete(videoId);
+    if (!headersSent && !res.headersSent && !res.destroyed) {
+      res.status(500).json({ error: "Audio backend unavailable" });
+    } else if (!res.destroyed && !res.writableEnded) {
       res.end();
     }
-    entry.listeners.forEach((l) => l());
+    const listeners = entry.listeners;
     entry.listeners = [];
+    listeners.forEach((l) => {
+      try { l(); } catch {}
+    });
   });
 }
 
@@ -612,8 +756,8 @@ async function fetchChapterContents(batchId, subjectId, chapterId, token, allowF
     } catch (e) {}
 
     // Priority 2: Fall back to vidcloud mirror if pwthor had no contents
+    const reqHeaders = getPwRequestHeaders(token);
     if (rawVideos.length === 0 && rawNotes.length === 0 && rawDpps.length === 0) {
-      const reqHeaders = getPwRequestHeaders(token);
       const [vRes, nRes, dRes] = await Promise.all([
         fetch(
           `${PW_DETAILS_ORIGIN}/api/v2/batches/${encodeURIComponent(batchId)}/subject/${encodeURIComponent(subjectId)}/contents?page=1&contentType=videos&tag=${encodeURIComponent(chapterId)}`,
@@ -2229,11 +2373,11 @@ app.get("/api/scrape", async (req, res) => {
     }
 
     // --- CASE 2: GITHUB FILE REWRITER ---
-    if (cleanUrl.includes("github.com/") && cleanUrl.includes("/blob/")) {
+    let parsedClean = null;
+    try { parsedClean = new URL(cleanUrl); } catch {}
+    if (parsedClean && parsedClean.hostname === "github.com" && parsedClean.pathname.includes("/blob/")) {
       try {
-        const rawUrl = cleanUrl
-          .replace("github.com", "raw.githubusercontent.com")
-          .replace("/blob/", "/");
+        const rawUrl = `https://raw.githubusercontent.com${parsedClean.pathname.replace("/blob/", "/")}`;
         console.log(`[Scraper] GitHub file link detected. Rewriting to raw link: ${rawUrl}`);
         const response = await fetch(rawUrl, {
           headers: { "User-Agent": "Mozilla/5.0" },
@@ -2253,6 +2397,9 @@ app.get("/api/scrape", async (req, res) => {
     }
 
     // --- CASE 3: GENERIC WEB PAGE SCRAPER WITH SPA & SOCIAL CONTENT EXTRACTION ---
+    if (!isSafeExternalUrl(cleanUrl)) {
+      return res.status(400).json({ error: "Disallowed or invalid URL" });
+    }
     console.log(`[Scraper] Fetching HTML content for: ${cleanUrl}`);
     const response = await fetch(cleanUrl, {
       headers: {
@@ -2349,312 +2496,17 @@ app.all("/api/proxy", async (req, res) => {
       return res.status(400).send("Missing URL parameter 'url'");
     }
 
-    const isPerchance = targetUrl.includes("perchance.org") || targetUrl.includes("perchance");
-    if (isPerchance) {
-      const { execFile } = await import("child_process");
-      const headersStr = JSON.stringify(req.headers);
-      
-      let bodyBase64 = "";
-      if (req.method === "POST" && req.body) {
-        bodyBase64 = Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body)).toString('base64');
-      }
-
-      execFile("python3", [
-        "scripts/proxy_fetch.py",
-        "--url", targetUrl,
-        "--method", req.method,
-        "--headers", headersStr,
-        "--body", bodyBase64
-      ], { maxBuffer: 30 * 1024 * 1024 }, (error, stdout, stderr) => {
-        if (error) {
-          console.error("Python proxy wrapper error:", error);
-          return res.status(500).send("Proxy error: " + error.message);
-        }
-
-        try {
-          const result = JSON.parse(stdout.trim());
-          if (result.status === 500) {
-            return res.status(500).send("Proxy internal error: " + result.error);
-          }
-
-          const resHeaders = result.headers || {};
-          const bodyBytes = Buffer.from(result.body, "base64");
-
-          res.setHeader("X-Frame-Options", "ALLOWALL");
-          res.setHeader("Content-Security-Policy", "");
-          res.setHeader("X-Content-Security-Policy", "");
-          res.setHeader("X-WebKit-CSP", "");
-
-          res.status(result.status);
-          const contentType = resHeaders["content-type"] || resHeaders["Content-Type"] || "";
-          if (contentType) {
-            res.setHeader("Content-Type", contentType);
-          }
-
-          if (contentType.includes("text/html")) {
-            let html = bodyBytes.toString("utf-8");
-            const parsedUrl = new URL(targetUrl);
-            const baseUrl = parsedUrl.origin + parsedUrl.pathname;
-            const protocol = parsedUrl.protocol;
-
-            html = html.replace(/(href|src|action)=["']\/\/([^"']+)["']/gi, (match, attr, path) => {
-              return `${attr}="${protocol}//${path}"`;
-            });
-            html = html.replace(/target\s*=\s*["']?\s*(_top|_parent)\s*["']?/gi, 'target="_self"');
-            html = html.replace(/(href|src|action)=["'](?!http|\/\/|javascript:|#)([^"']+)["']/gi, (match, attr, path) => {
-              try {
-                const absoluteUrl = new URL(path, baseUrl).href;
-                return `${attr}="/api/proxy?url=${encodeURIComponent(absoluteUrl)}"`;
-              } catch (e) {
-                return match;
-              }
-            });
-            html = html.replace(/(href|src|action)=["'](https?:\/\/[^"']+)["']/gi, (match, attr, fullUrl) => {
-              return `${attr}="/api/proxy?url=${encodeURIComponent(fullUrl)}"`;
-            });
-            html = html.replace(/style=["']([^"']*)url\(['"]?(?!data:|http:\/\/|https:\/\/|\/\/)([^'")]+)['"]?\)([^"']*)["']/gi, (match, prefix, path, suffix) => {
-              try {
-                const absoluteUrl = new URL(path, baseUrl).href;
-                return `style="${prefix}url('/api/proxy?url=${encodeURIComponent(absoluteUrl)}')${suffix}"`;
-              } catch (e) {
-                return match;
-              }
-            });
-            html = html.replace(/style=["']([^"']*)url\(['"]?(https?:\/\/[^'")]+)['"]?\)([^"']*)["']/gi, (match, prefix, fullUrl, suffix) => {
-              return `style="${prefix}url('/api/proxy?url=${encodeURIComponent(fullUrl)}')${suffix}"`;
-            });
-            html = html.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (match, cssContent) => {
-              let rewrittenCss = cssContent.replace(/url\(['"]?(?!data:|http:\/\/|https:\/\/|\/\/)([^'")]+)['"]?\)/gi, (m, path) => {
-                try {
-                  const absoluteUrl = new URL(path, baseUrl).href;
-                  return `url("/api/proxy?url=${encodeURIComponent(absoluteUrl)}")`;
-                } catch (e) {
-                  return m;
-                }
-              });
-              rewrittenCss = rewrittenCss.replace(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/gi, (m, fullUrl) => {
-                return `url("/api/proxy?url=${encodeURIComponent(fullUrl)}")`;
-              });
-              return `<style>${rewrittenCss}</style>`;
-            });
-
-            const scriptToInject = `
-<script>
-(function() {
-  if (window.top !== window.self) {
-    window.top.onbeforeunload = function() {};
-  }
-  const proxyBase = "/api/proxy?url=";
-  let targetBaseUrl = ${JSON.stringify(targetUrl)};
-
-  function resolveUrl(url) {
-    if (!url) return url;
-    const urlStr = url.toString();
-    if (urlStr.startsWith(proxyBase) || urlStr.startsWith(window.location.origin + proxyBase) || urlStr.startsWith("javascript:") || urlStr.startsWith("data:") || urlStr.startsWith("#")) {
-      return urlStr;
-    }
-    try {
-      const resolved = new URL(urlStr, targetBaseUrl).href;
-      return window.location.origin + proxyBase + encodeURIComponent(resolved);
-    } catch (e) {
-      return urlStr;
-    }
-  }
-
-  document.addEventListener("click", function(e) {
-    const target = e.target.closest("a");
-    if (target && (target.target === "_top" || target.target === "_parent")) {
-      target.target = "_self";
-    }
-  }, true);
-
-  document.addEventListener("submit", function(e) {
-    const target = e.target;
-    if (target && (target.target === "_top" || target.target === "_parent")) {
-      target.target = "_self";
-    }
-  }, true);
-
-  const originalFetch = window.fetch;
-  window.fetch = async function(input, init) {
-    let url;
-    if (typeof input === 'string') {
-      url = input;
-    } else if (input instanceof Request) {
-      url = input.url;
-    } else if (input && typeof input.toString === 'function') {
-      url = input.toString();
-    }
-    if (url) {
-      const newUrl = resolveUrl(url);
-      if (typeof input === 'string') {
-        input = newUrl;
-      } else if (input instanceof Request) {
-        const headers = new Headers(input.headers);
-        input = new Request(newUrl, {
-          method: input.method,
-          headers: headers,
-          body: input.body,
-          mode: input.mode,
-          credentials: input.credentials,
-          cache: input.cache,
-          redirect: input.redirect,
-          referrer: input.referrer,
-          integrity: input.integrity,
-          keepalive: input.keepalive,
-          signal: input.signal
-        });
-      }
-    }
-    return originalFetch.call(window, input, init);
-  };
-
-  const originalXHR = window.XMLHttpRequest;
-  const originalOpen = originalXHR.prototype.open;
-  originalXHR.prototype.open = function(method, url, async, user, password) {
-    if (url) {
-      url = resolveUrl(url);
-    }
-    return originalOpen.call(this, method, url, async !== false, user, password);
-  };
-
-  const originalPushState = history.pushState;
-  const originalReplaceState = history.replaceState;
-  history.pushState = function(state, title, url) {
-    if (url) {
-      const absoluteUrl = new URL(url, targetBaseUrl).href;
-      const proxiedUrl = window.location.origin + proxyBase + encodeURIComponent(absoluteUrl);
-      targetBaseUrl = absoluteUrl;
-      return originalPushState.call(this, state, title, proxiedUrl);
-    }
-    return originalPushState.apply(this, arguments);
-  };
-  history.replaceState = function(state, title, url) {
-    if (url) {
-      const absoluteUrl = new URL(url, targetBaseUrl).href;
-      const proxiedUrl = window.location.origin + proxyBase + encodeURIComponent(absoluteUrl);
-      targetBaseUrl = absoluteUrl;
-      return originalReplaceState.call(this, state, title, proxiedUrl);
-    }
-    return originalReplaceState.apply(this, arguments);
-  };
-
-  const originalWindowOpen = window.open;
-  window.open = function(url, target, features) {
-    if (url) {
-      const absoluteUrl = new URL(url, targetBaseUrl).href;
-      const proxiedUrl = window.location.origin + proxyBase + encodeURIComponent(absoluteUrl);
-      const finalTarget = (target === "_top" || target === "_parent") ? "_self" : target;
-      return originalWindowOpen.call(window, proxiedUrl, finalTarget, features);
-    }
-    return originalWindowOpen.apply(this, arguments);
-  };
-
-  document.addEventListener("click", function(e) {
-    if (e.defaultPrevented) return;
-    const target = e.target.closest("a");
-    if (target) {
-      const rawUrl = target.getAttribute("href");
-      if (rawUrl && !rawUrl.startsWith("javascript:") && !rawUrl.startsWith("#")) {
-        if (rawUrl.startsWith(proxyBase) || rawUrl.startsWith(window.location.origin + proxyBase)) {
-          return;
-        }
-        e.preventDefault();
-        const absoluteUrl = new URL(rawUrl, targetBaseUrl).href;
-        window.location.href = window.location.origin + proxyBase + encodeURIComponent(absoluteUrl);
-      }
-    }
-  }, false);
-
-  document.addEventListener("submit", function(e) {
-    if (e.defaultPrevented) return;
-    const target = e.target;
-    if (target && target.action) {
-      const rawUrl = target.getAttribute("action") || "";
-      if (!rawUrl.startsWith("javascript:") && !rawUrl.startsWith("#")) {
-        if (rawUrl.includes(proxyBase)) {
-          return;
-        }
-        e.preventDefault();
-        const method = (target.method || "GET").toUpperCase();
-        const absoluteUrl = new URL(rawUrl, targetBaseUrl).href;
-        if (method === "GET") {
-          const formData = new FormData(target);
-          const params = new URLSearchParams();
-          for (const [key, value] of formData.entries()) {
-            params.append(key, value.toString());
-          }
-          const sep = absoluteUrl.includes("?") ? "&" : "?";
-          const finalFormUrl = absoluteUrl + sep + params.toString();
-          window.location.href = window.location.origin + proxyBase + encodeURIComponent(finalFormUrl);
-        } else {
-          const proxyFormUrl = window.location.origin + proxyBase + encodeURIComponent(absoluteUrl);
-          target.action = proxyFormUrl;
-          target.submit();
-        }
-      }
-    }
-  }, false);
-})();
-</script>
-`;
-
-            if (html.includes("<head>")) {
-              html = html.replace("<head>", `<head>${scriptToInject}`);
-            } else if (html.includes("<HEAD>")) {
-              html = html.replace("<HEAD>", `<HEAD>${scriptToInject}`);
-            } else {
-              html = scriptToInject + html;
-            }
-
-            res.setHeader("Content-Type", "text/html");
-            return res.send(html);
-          } else if (contentType.includes("text/css")) {
-            let css = bodyBytes.toString("utf-8");
-            const parsedUrl = new URL(targetUrl);
-            const baseUrl = parsedUrl.origin + parsedUrl.pathname;
-
-            css = css.replace(/url\(['"]?(?!data:|http:\/\/|https:\/\/|\/\/)([^'")]+)['"]?\)/gi, (match, path) => {
-              try {
-                const absoluteUrl = new URL(path, baseUrl).href;
-                return `url("/api/proxy?url=${encodeURIComponent(absoluteUrl)}")`;
-              } catch (e) {
-                return match;
-              }
-            });
-
-            css = css.replace(/url\(['"]?(https?:\/\/[^'")]+)['"]?\)/gi, (match, fullUrl) => {
-              return `url("/api/proxy?url=${encodeURIComponent(fullUrl)}")`;
-            });
-
-            res.setHeader("Content-Type", "text/css");
-            return res.send(css);
-          } else {
-            res.setHeader("Content-Type", contentType);
-            return res.send(bodyBytes);
-          }
-        } catch (e) {
-          console.error("Proxy JSON response parse error:", e);
-          return res.status(500).send("Proxy parsing error: " + e.message);
-        }
-      });
-      return;
+    // Validate targetUrl to prevent SSRF (never disable global TLS verification!)
+    if (!isSafeExternalUrl(targetUrl)) {
+      return res.status(400).send("Disallowed or invalid target URL");
     }
 
-    // Bypass SSL/TLS unauthorized errors locally for the proxy requests
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-
-    // Set headers to fetch the resource, mimicking a real Chrome browser
+    // Set headers to fetch the resource without forwarding cookies
     const fetchHeaders = {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
       "Accept": req.headers["accept"] || "*/*",
       "Accept-Language": req.headers["accept-language"] || "en-US,en;q=0.9",
     };
-
-    // Forward cookies if available
-    if (req.headers["cookie"]) {
-      fetchHeaders["Cookie"] = req.headers["cookie"];
-    }
 
     const response = await fetch(targetUrl, {
       headers: fetchHeaders
@@ -2737,7 +2589,7 @@ app.all("/api/proxy", async (req, res) => {
   }
 
   const proxyBase = "/api/proxy?url=";
-  let targetBaseUrl = ${JSON.stringify(finalUrl)};
+  let targetBaseUrl = ${escapeJsonForScript(finalUrl)};
 
   function resolveUrl(url) {
     if (!url) return url;
@@ -2957,8 +2809,8 @@ app.get("/api/search", async (req, res) => {
 
     const encoded = encodeURIComponent(q);
     let searchUrl = `https://html.duckduckgo.com/html/?q=${encoded}`;
-    if (df && typeof df === "string") {
-      searchUrl += `&df=${df}`;
+    if (df && typeof df === "string" && ["d", "w", "m", "y"].includes(df)) {
+      searchUrl += `&df=${encodeURIComponent(df)}`;
     }
 
     const response = await fetch(searchUrl, {
@@ -3090,7 +2942,10 @@ app.get("/api/yt-search", async (req, res) => {
               // Fetch metadata for the top 3 videos to get exact views and duration if possible
               for (let i = 0; i < Math.min(3, parsed.length); i++) {
                 try {
-                  const info = await playdl.video_info(`https://www.youtube.com/watch?v=${parsed[i].videoId}`);
+                  const info = await Promise.race([
+                    playdl.video_info(`https://www.youtube.com/watch?v=${parsed[i].videoId}`),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3500))
+                  ]);
                   if (info && info.video_details) {
                     const vd = info.video_details;
                     parsed[i].length_seconds = vd.durationInSec || 0;
@@ -3111,7 +2966,10 @@ app.get("/api/yt-search", async (req, res) => {
     
     if (formatted.length === 0) {
       console.log(`[YT Search Endpoint] Query is generic or channel RSS failed. Performing standard video search for: ${q}`);
-      const results = await playdl.search(q, { limit: 25, source: { youtube: "video" } });
+      const results = await Promise.race([
+        playdl.search(q, { limit: 25, source: { youtube: "video" } }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("playdl search timeout")), 5000))
+      ]);
       formatted = results.map(v => ({
         videoId: v.id || "",
         title: v.title || "Unknown",
@@ -3606,42 +3464,50 @@ app.get("/api/media-info", async (req, res) => {
   }
 });
 
-// 5. Stream audio
+// 5. Stream audio (strictly validates 11-char video ID to prevent CLI flag injection)
 app.get("/api/stream", async (req, res) => {
   const url = ((req.query.url) || "").trim();
   if (!url) { res.status(400).json({ error: "url param required" }); return; }
 
   try {
-    let ytUrl = url;
+    let videoId = null;
     const type = detectType(url);
 
     if (type === "sp_track") {
       const oembedRes = await fetch(
         `https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`,
-        { headers: { "User-Agent": "Mozilla/5.0" } }
+        { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(5000) }
       );
       if (!oembedRes.ok) throw new Error("Cannot resolve Spotify track");
       const { title } = await oembedRes.json();
-      ytUrl = await searchYt(title);
-    } else if (type === "yt_playlist") {
-      ytUrl = stripToVideoUrl(url);
-    } else if (type !== "yt_video") {
-      res.status(400).json({ error: "Unsupported URL for streaming" });
+      const matchedUrl = await Promise.race([
+        searchYt(title),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000))
+      ]);
+      videoId = extractVideoId(matchedUrl);
+    } else if (type === "yt_playlist" || type === "yt_video") {
+      videoId = extractVideoId(url);
+    }
+
+    if (!videoId || !YT_VIDEO_ID_RE.test(videoId)) {
+      res.status(400).json({ error: "Unsupported or invalid URL for streaming" });
       return;
     }
 
-    streamAndCache(ytUrl, req, res);
+    streamAndCache(videoId, req, res);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (!res.headersSent) res.status(500).json({ error: msg });
+    if (!res.headersSent) res.status(500).json({ error: "Failed to resolve audio stream" });
   }
 });
 
 // 5.5. Text to Speech Endpoint (Microsoft Edge Neural Voices)
 app.post("/api/tts", async (req, res) => {
-  const { text, gender } = req.body;
-  if (!text) {
+  const { text, gender } = req.body || {};
+  if (!text || typeof text !== "string") {
     return res.status(400).json({ error: "text payload is required" });
+  }
+  if (text.length > 5000) {
+    return res.status(413).json({ error: "Text is too long (max 5000 characters)" });
   }
 
   try {

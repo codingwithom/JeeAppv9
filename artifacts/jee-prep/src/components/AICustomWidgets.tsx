@@ -33,6 +33,150 @@ import { cn } from "@/lib/utils";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 
+// Safe recursive-descent math expression evaluator (zero eval / new Function)
+const SAFE_MATH_FUNCS: Record<string, (x: number) => number> = {
+  sin: Math.sin,
+  cos: Math.cos,
+  tan: Math.tan,
+  cot: (x) => 1 / Math.tan(x),
+  sec: (x) => 1 / Math.cos(x),
+  csc: (x) => 1 / Math.sin(x),
+  asin: Math.asin,
+  acos: Math.acos,
+  atan: Math.atan,
+  sinh: Math.sinh,
+  cosh: Math.cosh,
+  tanh: Math.tanh,
+  log: Math.log10,
+  log10: Math.log10,
+  ln: Math.log,
+  exp: Math.exp,
+  sqrt: Math.sqrt,
+  abs: Math.abs,
+  floor: Math.floor,
+  ceil: Math.ceil,
+  round: Math.round,
+};
+
+function safeEvalMath(expr: string): number {
+  if (!expr || expr.length > 500) return NaN;
+  const s = expr
+    .replace(/Math\.PI/g, String(Math.PI))
+    .replace(/Math\.E/g, String(Math.E))
+    .replace(/Math\.log10/g, "log10")
+    .replace(/Math\.(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|log|exp|sqrt|abs|floor|ceil|round)/g, "$1")
+    .replace(/\*\*/g, "^")
+    .replace(/\s+/g, "");
+
+  let pos = 0;
+  const peek = () => s[pos];
+  const consume = () => s[pos++];
+
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (peek() === "+" || peek() === "-") {
+      const op = consume();
+      const right = parseTerm();
+      left = op === "+" ? left + right : left - right;
+    }
+    return left;
+  };
+
+  const parseTerm = (): number => {
+    let left = parseUnary();
+    while (peek() === "*" || peek() === "/") {
+      const op = consume();
+      const right = parseUnary();
+      left = op === "*" ? left * right : left / right;
+    }
+    return left;
+  };
+
+  const parseUnary = (): number => {
+    if (peek() === "+") {
+      consume();
+      return parseUnary();
+    }
+    if (peek() === "-") {
+      consume();
+      return -parseUnary();
+    }
+    return parsePower();
+  };
+
+  const parsePower = (): number => {
+    const base = parsePrimary();
+    if (peek() === "^") {
+      consume();
+      const exp = parseUnary();
+      return Math.pow(base, exp);
+    }
+    return base;
+  };
+
+  const parsePrimary = (): number => {
+    const ch = peek();
+    if (!ch) return NaN;
+    if (ch === "(") {
+      consume();
+      const val = parseExpr();
+      if (peek() !== ")") return NaN;
+      consume();
+      return val;
+    }
+    if ((ch >= "0" && ch <= "9") || ch === ".") {
+      let numStr = "";
+      while (peek() && ((peek() >= "0" && peek() <= "9") || peek() === ".")) {
+        numStr += consume();
+      }
+      if (peek() === "e" || peek() === "E") {
+        const next = s[pos + 1];
+        if ((next >= "0" && next <= "9") || next === "+" || next === "-") {
+          numStr += consume();
+          if (peek() === "+" || peek() === "-") numStr += consume();
+          while (peek() && peek() >= "0" && peek() <= "9") numStr += consume();
+        }
+      }
+      return Number(numStr);
+    }
+    if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")) {
+      let ident = "";
+      while (peek() && ((peek() >= "a" && peek() <= "z") || (peek() >= "A" && peek() <= "Z") || (peek() >= "0" && peek() <= "9"))) {
+        ident += consume();
+      }
+      const lower = ident.toLowerCase();
+      if (lower === "pi") return Math.PI;
+      if (lower === "e") return Math.E;
+      if (Object.prototype.hasOwnProperty.call(SAFE_MATH_FUNCS, lower) && peek() === "(") {
+        consume();
+        const arg = parseExpr();
+        if (peek() !== ")") return NaN;
+        consume();
+        return SAFE_MATH_FUNCS[lower](arg);
+      }
+      return NaN;
+    }
+    return NaN;
+  };
+
+  try {
+    const result = parseExpr();
+    if (pos !== s.length) return NaN;
+    return typeof result === "number" && !Number.isNaN(result) && Number.isFinite(result) ? result : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+function escapeHtmlBasic(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // ==========================================
 // 1. MATHEMATICAL EXPRESSION PARSER & GRAPHER
 // ==========================================
@@ -162,13 +306,8 @@ export function GraphWidget({
       cleaned = cleaned.replace(/\by\b/g, `(${yVal})`);
     }
     
-    try {
-      const fn = new Function(`return ${cleaned};`);
-      const res = fn();
-      return typeof res === "number" && !isNaN(res) && isFinite(res) ? res : NaN;
-    } catch (e) {
-      return NaN;
-    }
+    const res = safeEvalMath(cleaned);
+    return typeof res === "number" && !isNaN(res) && isFinite(res) ? res : NaN;
   };
 
   // Zoom function
@@ -397,17 +536,11 @@ export function GraphWidget({
     };
 
     const parseConstExpr = (str: string): number => {
-      let cleaned = str.toLowerCase()
+      const cleaned = str.toLowerCase()
         .replace(/\\/g, "")
         .replace(/\bpi\b/g, "Math.PI")
-        .replace(/\be\b/g, "Math.E")
-        .replace(/\^/g, "**");
-      try {
-        const fn = new Function(`return ${cleaned};`);
-        return fn();
-      } catch(e) {
-        return NaN;
-      }
+        .replace(/\be\b/g, "Math.E");
+      return safeEvalMath(cleaned);
     };
 
     // Plot functions
@@ -876,7 +1009,7 @@ export function GraphWidget({
                     
                     return katex.renderToString(latex, { throwOnError: false, displayMode: true });
                   } catch (e) {
-                    return functions[0] || "y = sin(x)";
+                    return escapeHtmlBasic(String(functions[0] || "y = sin(x)"));
                   }
                 })()
               }}

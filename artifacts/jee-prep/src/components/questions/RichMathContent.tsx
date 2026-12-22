@@ -41,6 +41,51 @@ interface RichMathContentProps {
   compact?: boolean;
 }
 
+function sanitizeRichHtml(rawHtml: string): string {
+  if (typeof DOMParser === "undefined") return rawHtml;
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, "text/html");
+
+  const FORBIDDEN_TAGS = new Set([
+    "script", "iframe", "object", "embed", "applet", "form", "input", "button",
+    "select", "textarea", "link", "meta", "base", "style", "foreignobject",
+  ]);
+  const URL_ATTRS = new Set(["href", "src", "xlink:href", "action", "formaction"]);
+
+  const walk = (node: Element) => {
+    for (const child of Array.from(node.children)) {
+      const tag = child.tagName.toLowerCase();
+      if (FORBIDDEN_TAGS.has(tag)) {
+        child.remove();
+        continue;
+      }
+      for (const attr of Array.from(child.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value.trim();
+        if (name.startsWith("on") || name === "srcdoc") {
+          child.removeAttribute(attr.name);
+          continue;
+        }
+        if (URL_ATTRS.has(name)) {
+          const lower = val.toLowerCase().replace(/[\x00-\x20]+/g, "");
+          const isSafe =
+            lower.startsWith("#") ||
+            lower.startsWith("/") ||
+            lower.startsWith("https://") ||
+            lower.startsWith("http://") ||
+            (name === "src" && lower.startsWith("data:image/"));
+          if (!isSafe) {
+            child.removeAttribute(attr.name);
+          }
+        }
+      }
+      walk(child);
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+
 export function RichMathContent({ content, className = "", compact = false }: RichMathContentProps) {
   useEffect(() => {
     ensureMathJaxDefs();
@@ -112,7 +157,7 @@ export function RichMathContent({ content, className = "", compact = false }: Ri
       }
     }
 
-    return html;
+    return sanitizeRichHtml(html);
   }, [content, compact]);
 
   return (

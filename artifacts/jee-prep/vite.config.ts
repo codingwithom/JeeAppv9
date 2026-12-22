@@ -78,11 +78,23 @@ export default defineConfig(async ({ command }) => {
           server.middlewares.use("/data", async (req: any, res: any, next: any) => {
             try {
               const fs = await import("fs");
-              const cleanSub = decodeURIComponent((req.url || "").replace(/^\//, "").split("?")[0]);
-              const filePath = path.join(path.resolve(import.meta.dirname, "data"), cleanSub);
+              const dataDir = path.resolve(import.meta.dirname, "data");
+              const rawSub = (req.url || "").replace(/^\/+/, "").split("?")[0];
+              const cleanSub = decodeURIComponent(rawSub);
+              if (cleanSub.includes("\0")) {
+                res.statusCode = 400;
+                res.end("Bad Request");
+                return;
+              }
+              const filePath = path.resolve(dataDir, cleanSub);
+              if (filePath !== dataDir && !filePath.startsWith(dataDir + path.sep)) {
+                res.statusCode = 403;
+                res.end("Forbidden");
+                return;
+              }
               if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
                 res.setHeader("Content-Type", filePath.endsWith(".json") ? "application/json" : "text/plain");
-                res.setHeader("Access-Control-Allow-Origin", "*");
+                res.setHeader("X-Content-Type-Options", "nosniff");
                 fs.createReadStream(filePath).pipe(res);
                 return;
               }

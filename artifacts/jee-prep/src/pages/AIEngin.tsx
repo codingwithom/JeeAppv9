@@ -1610,7 +1610,8 @@ export default function AIEngin({ onBack }: { onBack?: () => void }) {
                       src={activeTab.iframeUrl}
                       className="w-full flex-1 border-0 bg-white"
                       title="Browser viewport"
-                      sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+                      sandbox="allow-scripts allow-forms allow-popups"
+                      referrerPolicy="no-referrer"
                     />
                   ) : (
                     <div className="flex-grow flex flex-col items-center justify-center text-center p-8">

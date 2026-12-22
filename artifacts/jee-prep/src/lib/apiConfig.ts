@@ -26,7 +26,28 @@ export function getBackendBaseUrl(): string {
         localStorage.setItem("api_server_url", savedOverride);
       } catch {}
     }
-    return savedOverride.trim().replace(/\/$/, "");
+    // Validate custom override to prevent rerouting API traffic to untrusted/non-HTTPS hosts
+    try {
+      const parsed = new URL(savedOverride.trim());
+      const host = parsed.hostname.toLowerCase();
+      const isAllowedHost =
+        host === "apis.stude.workers.dev" ||
+        host.endsWith(".stude.workers.dev") ||
+        host.endsWith(".stude.is-best.net") ||
+        host.endsWith(".omnetwork.in") ||
+        host === "stude.is-best.net" ||
+        host === "omnetwork.in" ||
+        (import.meta.env.DEV && (host === "localhost" || host === "127.0.0.1"));
+      const isAllowedProtocol =
+        parsed.protocol === "https:" ||
+        (import.meta.env.DEV && parsed.protocol === "http:" && (host === "localhost" || host === "127.0.0.1"));
+      if (!isAllowedHost || !isAllowedProtocol) {
+        return import.meta.env.PROD ? "https://apis.stude.workers.dev" : "";
+      }
+      return parsed.origin + parsed.pathname.replace(/\/$/, "");
+    } catch {
+      return import.meta.env.PROD ? "https://apis.stude.workers.dev" : "";
+    }
   }
 
   // 2. Check environment variable if provided during build

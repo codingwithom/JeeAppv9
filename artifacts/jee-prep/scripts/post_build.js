@@ -19,49 +19,37 @@ if (fs.existsSync(publicDir)) {
   fs.cpSync(publicDir, distDir, { recursive: true });
 }
 
-// 2. Write universal .htaccess in dist/
-const htaccessContent = `# ==============================================================================
+// 2. Write universal .htaccess in dist/ (mirror public/.htaccess)
+const publicHtaccess = path.join(publicDir, ".htaccess");
+if (fs.existsSync(publicHtaccess)) {
+  fs.copyFileSync(publicHtaccess, path.join(distDir, ".htaccess"));
+} else {
+  const htaccessContent = `# ==============================================================================
 # StudE & OM Network Universal Apache / cPanel / InfinityFree Configuration
-# Works seamlessly on stude.is-best.net (root) and omnetwork.in (root or /v4/)
 # ==============================================================================
+
+<FilesMatch "^\\.ht|\\.env$|\\.log$|\\.txt$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  
-  # Allow direct access to existing files and directories
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
-
-  # Route all other web requests to index.html (SPA Fallback)
   RewriteRule ^ index.html [QSA,L]
 </IfModule>
 
-# Enable Cross-Origin Resource Sharing (CORS) for all assets
 <IfModule mod_headers.c>
-  Header always set Access-Control-Allow-Origin "*"
-  Header always set Access-Control-Allow-Methods "GET, POST, OPTIONS, HEAD"
-  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization"
-</IfModule>
-
-# Ensure proper MIME types for modern web assets
-<IfModule mod_mime.c>
-  AddType application/javascript .js .mjs
-  AddType application/json .json
-  AddType image/svg+xml .svg .svgz
-  AddType application/wasm .wasm
-  AddType audio/mpeg .mp3
-  AddType audio/ogg .ogg
-  AddType font/woff .woff
-  AddType font/woff2 .woff2
-</IfModule>
-
-# Enable Gzip Compression for fast delivery
-<IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json image/svg+xml
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
 </IfModule>
 `;
-fs.writeFileSync(path.join(distDir, ".htaccess"), htaccessContent, "utf8");
+  fs.writeFileSync(path.join(distDir, ".htaccess"), htaccessContent, "utf8");
+}
 
 // 3. Ensure dist/data does NOT exist (keep build lightweight for InfinityFree cPanel upload)
 if (fs.existsSync(distData)) {

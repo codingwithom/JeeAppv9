@@ -3,10 +3,19 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Play, Pause, X, SkipBack, SkipForward } from "lucide-react";
 import { useVideoContext } from "@/context/VideoContext";
 
-import { normalizeYouTubeId } from "@/lib/playback";
-
 function getYouTubeId(url: string): string | null {
-  return normalizeYouTubeId(url);
+  const patterns = [
+    /[?&]v=([^&#]+)/,
+    /youtu\.be\/([^?#]+)/,
+    /youtube\.com\/embed\/([^?#]+)/,
+    /youtube\.com\/shorts\/([^?#]+)/,
+    /youtube\.com\/live\/([^?#]+)/,
+  ];
+  for (const p of patterns) {
+    const m = url.match(p);
+    if (m) return m[1];
+  }
+  return null;
 }
 
 function fmt(s: number) {

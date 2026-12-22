@@ -8,7 +8,8 @@ const pendingCallbacks: (() => void)[] = [];
 
 export function loadYouTubeApi(): Promise<void> {
   return new Promise((resolve) => {
-    if (ready && (window as any).YT?.Player) {
+    if ((ready && (window as any).YT?.Player) || (window as any).YT?.Player) {
+      ready = true;
       resolve();
       return;
     }
@@ -25,6 +26,12 @@ export function loadYouTubeApi(): Promise<void> {
       if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
         const s = document.createElement("script");
         s.src = "https://www.youtube.com/iframe_api";
+        s.async = true;
+        s.onerror = () => {
+          loading = false;
+          pendingCallbacks.forEach((cb) => cb());
+          pendingCallbacks.length = 0;
+        };
         document.head.appendChild(s);
       }
     }

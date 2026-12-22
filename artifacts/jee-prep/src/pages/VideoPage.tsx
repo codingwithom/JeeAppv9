@@ -5,20 +5,7 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { useVideoContext, VideoMiniState } from "@/context/VideoContext";
 import { useAppContext } from "@/context/AppContext";
-import { useToast } from "@/hooks/use-toast";
 import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
-import {
-  defaultPlaybackManager,
-  createVideoProviders,
-  inferVideoFormatFromUrl,
-  mountYouTubeIframePlayer,
-  destroyYouTubeIframePlayer,
-  normalizeYouTubeId,
-  normalizeYouTubeUrl,
-  classifyPlaybackError,
-  type MediaSourceDescriptor,
-  type PlaybackError,
-} from "@/lib/playback";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -73,6 +60,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { loadYouTubeApi } from "@/lib/youtube-api";
+import { Section3DAccent } from "@/components/Section3DAccent";
 
 // Removed global visibilitychange spoofing — it broke timers/autosave across the entire app
 
@@ -82,14 +70,6 @@ interface VideoLeafData {
   fileKey?: string;
   fileName?: string;
   url?: string;
-  // Backward-compatible multi-engine metadata
-  videoId?: string;
-  title?: string;
-  thumbnail?: string;
-  channelName?: string;
-  contentType?: "video";
-  preferredMode?: "video";
-  sources?: MediaSourceDescriptor[];
 }
 
 interface VideoSubSubsection {
@@ -144,7 +124,24 @@ const SECTION_COLORS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getYouTubeId(url: string): string | null {
-  return normalizeYouTubeId(url);
+  const trimmed = url.trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  const patterns = [
+    /[?&]v=([^&#]+)/,
+    /youtu\.be\/([^?#]+)/,
+    /youtube\.com\/embed\/([^?#]+)/,
+    /youtube\.com\/shorts\/([^?#]+)/,
+    /youtube\.com\/live\/([^?#]+)/,
+  ];
+  for (const p of patterns) {
+    const m = trimmed.match(p);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function getYouTubeWatchUrl(videoId: string): string {
+  return `https://www.youtube.com/watch?v=${videoId}`;
 }
 
 function getSourceLabel(videoType: string | null, src: string | null): string {
@@ -1464,7 +1461,6 @@ function YouTubeVideoSearchModal({
 // ─── Main VideoPage ───────────────────────────────────────────────────────────
 export default function VideoPage() {
   const videoCtx = useVideoContext();
-  const { toast } = useToast();
   const { writeMedia, readMediaAsBlob, deleteMedia } = useWorkspaceContext();
 
   const [sections, setSections] = useLocalStorage<VideoSection[]>(
@@ -1753,8 +1749,14 @@ export default function VideoPage() {
         setVideoType("youtube");
         setVideoSrc(video.url);
       } else if (video.type === "url" && video.url) {
-        setVideoType("html5");
-        setVideoSrc(video.url);
+        const maybeYtId = getYouTubeId(video.url);
+        if (maybeYtId) {
+          setVideoType("youtube");
+          setVideoSrc(getYouTubeWatchUrl(maybeYtId));
+        } else {
+          setVideoType("html5");
+          setVideoSrc(video.url);
+        }
       }
     };
 
@@ -1789,191 +1791,150 @@ export default function VideoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLeafId, videoSrc]);
 
-  // Register video providers once with PlaybackManager & coordinate mutual exclusion with Music
-  const readMediaRef = useRef(readMediaAsBlob);
-  readMediaRef.current = readMediaAsBlob;
+  // ── YouTube player init (v4 method with safe child mount & nocookie retry) ──
+  const ytTriedNocookieRef = useRef<Set<string>>(new Set());
+  const ytReadyRef = useRef(false);
+  const ytWantPlayRef = useRef(false);
+  const ytHideOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [ytRetryCount, setYtRetryCount] = useState(0);
+  const [ytHasStarted, setYtHasStarted] = useState(false);
+  const [ytCoverVisible, setYtCoverVisible] = useState(true);
+  const [ytBuffering, setYtBuffering] = useState(false);
 
   useEffect(() => {
-    const providers = createVideoProviders({
-      readLocalBlob: (key) => readMediaRef.current(key),
-    });
-    for (const p of providers) {
-      defaultPlaybackManager.registry.register(p);
+    ytReadyRef.current = false;
+    ytWantPlayRef.current = false;
+    setYtHasStarted(false);
+    setYtCoverVisible(true);
+    setYtBuffering(false);
+    if (ytHideOverlayTimerRef.current) {
+      clearTimeout(ytHideOverlayTimerRef.current);
+      ytHideOverlayTimerRef.current = null;
     }
-    const unregisterStop = defaultPlaybackManager.registerModeStopHandler("video", () => {
-      if (videoRef.current) videoRef.current.pause();
-      if (ytPlayerRef.current) {
-        try { ytPlayerRef.current.pauseVideo?.(); } catch {}
-      }
-      setIsPlaying(false);
-    });
-    return () => {
-      unregisterStop();
-      defaultPlaybackManager.stopMode("video", false);
-    };
-  }, []);
-
-  // ── Official YouTube IFrame player init (safe iframe creation fixes Error 153 & ref detachment) ──
-  const ytTriedAltRef = useRef<Set<string>>(new Set());
-  const [ytErrorInfo, setYtErrorInfo] = useState<{ videoId: string; error: PlaybackError } | null>(null);
-  const [ytRetryNonce, setYtRetryNonce] = useState(0);
-  const hlsInstanceRef = useRef<any>(null);
-
-  // Stop Music when Video starts playing (mutual exclusion)
-  useEffect(() => {
-    if (isPlaying) {
-      defaultPlaybackManager.stopMode("music", true);
-    }
-  }, [isPlaying]);
-
-  // HLS (.m3u8) support for direct HTML5 video URLs
-  useEffect(() => {
-    if (hlsInstanceRef.current) {
-      try { hlsInstanceRef.current.destroy(); } catch {}
-      hlsInstanceRef.current = null;
-    }
-    if (videoType !== "html5" || !videoSrc || !videoRef.current) return;
-    if (inferVideoFormatFromUrl(videoSrc) !== "hls") return;
-
-    const videoEl = videoRef.current;
-    if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
-      videoEl.src = videoSrc;
-      return;
-    }
-
-    let cancelled = false;
-    import("hls.js").then(({ default: Hls }) => {
-      if (cancelled || !Hls.isSupported() || !videoRef.current) return;
-      const hls = new Hls({ enableWorker: true });
-      hlsInstanceRef.current = hls;
-      hls.loadSource(videoSrc);
-      hls.attachMedia(videoRef.current);
-    }).catch(() => {});
-
-    return () => {
-      cancelled = true;
-      if (hlsInstanceRef.current) {
-        try { hlsInstanceRef.current.destroy(); } catch {}
-        hlsInstanceRef.current = null;
-      }
-    };
-  }, [videoType, videoSrc]);
-
-  useEffect(() => {
-    setYtErrorInfo(null);
     if (videoType !== "youtube" || !videoSrc) return;
     const videoId = getYouTubeId(videoSrc);
-    if (!videoId) {
-      setYtErrorInfo({
-        videoId: "",
-        error: classifyPlaybackError("Invalid YouTube video ID", { isYouTube: true, ytErrorCode: 2 }),
-      });
-      return;
-    }
+    if (!videoId) return;
 
+    const useNocookie = ytTriedNocookieRef.current.has(videoId);
     let cancelled = false;
-    const host: "https://www.youtube.com" | "https://www.youtube-nocookie.com" =
-      ytTriedAltRef.current.has(videoId)
-        ? "https://www.youtube-nocookie.com"
-        : "https://www.youtube.com";
-
-    // Always start each video cleanly via fresh child iframe (fixes Error 153 & React ref detachment)
-    const mount = async () => {
-      if (!ytDivRef.current) return;
-      destroyYouTubeIframePlayer(ytPlayerRef.current, ytDivRef.current);
-      ytPlayerRef.current = null;
-
-      try {
-        const { player } = await mountYouTubeIframePlayer(ytDivRef.current, {
-          videoId,
-          host,
-          autoplay: false,
-          controls: false,
-          events: {
-            onReady: (e: any) => {
-              if (cancelled) return;
-              ytPlayerRef.current = e.target;
-              setDuration(e.target.getDuration?.() || 0);
-              try {
-                e.target.setVolume(volumeObjRef.current * 100);
-                if (mutedObjRef.current) e.target.mute();
-                else e.target.unMute();
-                e.target.setPlaybackRate(speedObjRef.current);
-                e.target.loadModule?.("captions");
-              } catch {}
-              defaultPlaybackManager.registry.recordSuccess(
-                host.includes("nocookie") ? "video-youtube-embed" : "video-youtube-iframe-api",
-                0,
-              );
-            },
-            onStateChange: (e: any) => {
-              if (cancelled) return;
-              const YT = (window as any).YT?.PlayerState;
-              if (!YT) return;
-              if (e.data === YT.PLAYING) {
-                setYtErrorInfo(null);
-                setIsPlaying(true);
-                setDuration(e.target.getDuration?.() || 0);
-              } else if (e.data === YT.PAUSED || e.data === YT.ENDED) {
-                setIsPlaying(false);
-              }
-            },
-            onError: (ev: any) => {
-              if (cancelled) return;
-              const errCode = ev?.data;
-              setIsPlaying(false);
-              const providerId = host.includes("nocookie")
-                ? "video-youtube-embed"
-                : "video-youtube-iframe-api";
-              const classified = classifyPlaybackError(
-                { message: `YouTube error ${errCode}`, ytErrorCode: errCode },
-                { providerId, isYouTube: true, ytErrorCode: errCode },
-              );
-              defaultPlaybackManager.registry.recordFailure(
-                providerId,
-                classified.category,
-                classified.code,
-                classified.backoffMs,
-                classified.category !== "embedding_disabled",
-              );
-
-              // Retry once with official youtube-nocookie.com embed only for non-disabled config errors
-              if (
-                !ytTriedAltRef.current.has(videoId) &&
-                classified.category !== "invalid_url" &&
-                classified.category !== "http_404"
-              ) {
-                ytTriedAltRef.current.add(videoId);
-                setYtRetryNonce((n) => n + 1);
-                return;
-              }
-
-              if (classified.markNonEmbeddable) {
-                defaultPlaybackManager.registry.markYouTubeNonEmbeddable(videoId);
-              }
-              setYtErrorInfo({ videoId, error: classified });
-            },
-          },
-        });
-        if (!cancelled) ytPlayerRef.current = player;
-      } catch (err) {
-        if (!cancelled) {
-          setYtErrorInfo({
-            videoId,
-            error: classifyPlaybackError(err, { providerId: "video-youtube-iframe-api", isYouTube: true }),
-          });
-        }
+    loadYouTubeApi().then(() => {
+      if (cancelled || !ytDivRef.current) return;
+      if (ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.destroy();
+        } catch {}
+        ytPlayerRef.current = null;
       }
-    };
 
-    void mount();
+      ytDivRef.current.innerHTML = "";
+      const mountNode = document.createElement("div");
+      mountNode.style.width = "100%";
+      mountNode.style.height = "100%";
+      ytDivRef.current.appendChild(mountNode);
+
+      const playerConfig: Record<string, any> = {
+        videoId,
+        width: "100%",
+        height: "100%",
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          showinfo: 0,
+          rel: 0,
+          modestbranding: 1,
+          iv_load_policy: 3,
+          cc_load_policy: 1,
+          fs: 0,
+          disablekb: 1,
+          enablejsapi: 1,
+          playsinline: 1,
+          ...(typeof window !== "undefined" &&
+          window.location.origin &&
+          window.location.origin !== "null" &&
+          (window.location.protocol === "https:" || window.location.protocol === "http:")
+            ? { origin: window.location.origin }
+            : {}),
+        },
+        events: {
+          onReady: (e: any) => {
+            if (cancelled) return;
+            ytReadyRef.current = true;
+            setDuration(e.target.getDuration() || 0);
+            try {
+              e.target.setVolume(volumeObjRef.current * 100);
+              if (mutedObjRef.current) e.target.mute();
+              else e.target.unMute();
+              e.target.setPlaybackRate(speedObjRef.current);
+              e.target.loadModule("captions");
+            } catch {}
+            if (ytWantPlayRef.current) {
+              ytWantPlayRef.current = false;
+              try { e.target.playVideo(); } catch {}
+            }
+          },
+          onStateChange: (e: any) => {
+            if (cancelled) return;
+            const YT = (window as any).YT?.PlayerState;
+            if (!YT) return;
+            if (e.data === YT.PLAYING) {
+              setIsPlaying(true);
+              setYtHasStarted(true);
+              setYtBuffering(false);
+              setDuration(e.target.getDuration() || 0);
+              if (ytHideOverlayTimerRef.current) clearTimeout(ytHideOverlayTimerRef.current);
+              ytHideOverlayTimerRef.current = setTimeout(() => {
+                if (!cancelled) setYtCoverVisible(false);
+              }, 450);
+            } else if (e.data === YT.BUFFERING) {
+              setYtBuffering(true);
+            } else if (e.data === YT.PAUSED || e.data === YT.ENDED) {
+              if (ytHideOverlayTimerRef.current) {
+                clearTimeout(ytHideOverlayTimerRef.current);
+                ytHideOverlayTimerRef.current = null;
+              }
+              setIsPlaying(false);
+              setYtBuffering(false);
+              setYtCoverVisible(true);
+            }
+          },
+          onError: (e: any) => {
+            if (cancelled) return;
+            setYtBuffering(false);
+            setYtCoverVisible(true);
+            console.warn(`[Video YT Error] Code ${e?.data} for ${videoId} (nocookie=${useNocookie})`);
+            if (!useNocookie && !ytTriedNocookieRef.current.has(videoId)) {
+              ytTriedNocookieRef.current.add(videoId);
+              setYtRetryCount((n) => n + 1);
+              return;
+            }
+            setIsPlaying(false);
+          },
+        },
+      };
+
+      if (useNocookie) {
+        playerConfig.host = "https://www.youtube-nocookie.com";
+      }
+
+      ytPlayerRef.current = new (window as any).YT.Player(mountNode, playerConfig);
+    });
 
     return () => {
       cancelled = true;
-      destroyYouTubeIframePlayer(ytPlayerRef.current, ytDivRef.current);
-      ytPlayerRef.current = null;
+      ytReadyRef.current = false;
+      if (ytHideOverlayTimerRef.current) {
+        clearTimeout(ytHideOverlayTimerRef.current);
+        ytHideOverlayTimerRef.current = null;
+      }
+      if (ytPlayerRef.current) {
+        try { ytPlayerRef.current.destroy(); } catch {}
+        ytPlayerRef.current = null;
+      }
+      if (ytDivRef.current) {
+        ytDivRef.current.innerHTML = "";
+      }
     };
-  }, [videoType, videoSrc, ytRetryNonce]);
+  }, [videoType, videoSrc, ytRetryCount]);
 
   // ── Progress polling + save resume ────────────────────────────────────────
   useEffect(() => {
@@ -2051,11 +2012,18 @@ export default function VideoPage() {
 
   // ── Playback controls ─────────────────────────────────────────────────────
   const handlePlayPause = useCallback(() => {
-    if (videoType === "youtube" && ytPlayerRef.current) {
-      if (typeof ytPlayerRef.current.getPlayerState === "function") {
+    if (videoType === "youtube") {
+      if (ytPlayerRef.current && ytReadyRef.current && typeof ytPlayerRef.current.getPlayerState === "function") {
         const state = ytPlayerRef.current.getPlayerState();
-        if (state === 1 && typeof ytPlayerRef.current.pauseVideo === "function") ytPlayerRef.current.pauseVideo();
-        else if (typeof ytPlayerRef.current.playVideo === "function") ytPlayerRef.current.playVideo();
+        if (state === 1 && typeof ytPlayerRef.current.pauseVideo === "function") {
+          ytPlayerRef.current.pauseVideo();
+        } else if (typeof ytPlayerRef.current.playVideo === "function") {
+          setYtBuffering(true);
+          ytPlayerRef.current.playVideo();
+        }
+      } else {
+        setYtBuffering(true);
+        ytWantPlayRef.current = true;
       }
     } else if (videoRef.current) {
       if (videoRef.current.paused) videoRef.current.play().catch(() => {});
@@ -4116,9 +4084,9 @@ export default function VideoPage() {
                     )}
 
                     {!videoType && (
-                      <div className="text-center text-white/60 p-4">
-                        <FileVideo className="h-8 md:h-12 w-8 md:w-12 mx-auto mb-2 md:mb-3 opacity-30" />
-                        <p className="text-xs md:text-sm font-medium">
+                      <div className="text-center text-white/60 p-4 flex flex-col items-center">
+                        <Section3DAccent variant="video" size={84} className="mb-2" />
+                        <p className="text-xs md:text-sm font-medium text-white/85">
                           No video loaded
                         </p>
                         <p className="text-[10px] md:text-xs opacity-60 mt-1">
@@ -4170,72 +4138,56 @@ export default function VideoPage() {
                       />
                     )}
 
-                    {/* YouTube Player with overlay */}
-                    {videoType === "youtube" && (
-                      <div className="relative w-full h-full">
-                        <div className="w-full h-full pointer-events-none">
-                          <div ref={ytDivRef} className="w-full h-full" />
-                        </div>
-                        {/* Transparent overlay to capture click events for custom controls */}
-                        <div
-                          className="absolute inset-0 z-10"
-                          onClick={handlePlayPause}
-                          onDoubleClick={toggleFullscreen}
-                          style={{
-                            cursor: "pointer",
-                            background: "transparent",
-                          }}
-                        />
-                        {ytErrorInfo && (
-                          <div className="absolute inset-0 z-40 bg-black/90 flex flex-col items-center justify-center p-6 text-center gap-3">
-                            <Youtube className="h-9 w-9 text-red-400" />
-                            <p className="text-sm font-bold text-white">
-                              {ytErrorInfo.error.category === "embedding_disabled"
-                                ? "Embedding disabled by video owner"
-                                : ytErrorInfo.error.code === 153
-                                  ? "YouTube configuration error (Error 153)"
-                                  : `Video playback error (${ytErrorInfo.error.code})`}
-                            </p>
-                            <p className="text-xs text-white/65 max-w-md">
-                              {ytErrorInfo.error.message}
-                              {ytErrorInfo.error.suggestedAction ? ` ${ytErrorInfo.error.suggestedAction}` : ""}
-                            </p>
-                            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                              <Button
-                                size="sm"
-                                className="gap-1.5 text-xs"
-                                onClick={() => {
-                                  if (ytErrorInfo.videoId) {
-                                    ytTriedAltRef.current.delete(ytErrorInfo.videoId);
-                                    defaultPlaybackManager.registry.clearNonEmbeddable(ytErrorInfo.videoId);
+                    {/* YouTube Player with clean cover (hides title, share, more videos & YT button when unstarted/paused) */}
+                    {videoType === "youtube" && (() => {
+                      const activeYtId = videoSrc ? getYouTubeId(videoSrc) : null;
+                      return (
+                        <div className="relative w-full h-full bg-black">
+                          <div className="w-full h-full pointer-events-none">
+                            <div ref={ytDivRef} className="w-full h-full" />
+                          </div>
+                          {/* Cover YouTube chrome while unstarted, buffering before play, or paused */}
+                          <div
+                            className={cn(
+                              "absolute inset-0 z-[15] flex items-center justify-center transition-opacity duration-300 pointer-events-none",
+                              ytCoverVisible ? "opacity-100" : "opacity-0",
+                              !ytHasStarted ? "bg-black" : "bg-black/90 backdrop-blur-sm",
+                            )}
+                          >
+                            {!ytHasStarted && activeYtId && (
+                              <img
+                                src={`https://img.youtube.com/vi/${activeYtId}/maxresdefault.jpg`}
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  if (!img.src.includes("hqdefault")) {
+                                    img.src = `https://img.youtube.com/vi/${activeYtId}/hqdefault.jpg`;
                                   }
-                                  setYtErrorInfo(null);
-                                  setYtRetryNonce((n) => n + 1);
                                 }}
-                              >
-                                Retry Embed
-                              </Button>
-                              {ytErrorInfo.videoId && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  className="gap-1.5 text-xs"
-                                  onClick={() =>
-                                    window.open(
-                                      normalizeYouTubeUrl(ytErrorInfo.videoId),
-                                      "_blank",
-                                      "noopener,noreferrer",
-                                    )
-                                  }
-                                >
-                                  Open on YouTube
-                                </Button>
+                                alt=""
+                                className="absolute inset-0 w-full h-full object-cover opacity-80"
+                              />
+                            )}
+                            <div className="relative z-10 w-16 h-16 rounded-full bg-black/75 border border-white/20 flex items-center justify-center shadow-2xl">
+                              {ytBuffering ? (
+                                <Loader2 className="h-7 w-7 text-white animate-spin" />
+                              ) : (
+                                <Play className="h-7 w-7 text-white fill-white ml-1" />
                               )}
                             </div>
                           </div>
-                        )}
-                      </div>
-                    )}
+                          {/* Transparent overlay to capture click events for custom controls */}
+                          <div
+                            className="absolute inset-0 z-10"
+                            onClick={handlePlayPause}
+                            onDoubleClick={toggleFullscreen}
+                            style={{
+                              cursor: "pointer",
+                              background: "transparent",
+                            }}
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Controls overlay — always visible unless fullscreen and idle */}
@@ -4549,18 +4501,9 @@ export default function VideoPage() {
             }
             onYoutube={(url) => {
               const t = uploadTarget ?? replaceVideoTarget!;
-              const id = normalizeYouTubeId(url);
-              const canonicalUrl = id ? normalizeYouTubeUrl(id) : url;
-              applyVideoToLeaf(t, {
-                type: "youtube",
-                url: canonicalUrl,
-                videoId: id ?? undefined,
-                contentType: "video",
-                preferredMode: "video",
-                sources: id
-                  ? [{ id: `yt-${id}`, url: canonicalUrl, format: "youtube", authorized: true, isPrimary: true, label: "Official YouTube" }]
-                  : undefined,
-              });
+              const id = getYouTubeId(url);
+              const canonicalUrl = id ? getYouTubeWatchUrl(id) : url;
+              applyVideoToLeaf(t, { type: "youtube", url: canonicalUrl });
               setUploadTarget(null);
               setReplaceVideoTarget(null);
               if (t.subSubId) setActiveLeafId(t.subSubId);
@@ -4568,7 +4511,15 @@ export default function VideoPage() {
             }}
             onUrl={(url) => {
               const t = uploadTarget ?? replaceVideoTarget!;
-              applyVideoToLeaf(t, { type: "url", url });
+              const videoId = getYouTubeId(url);
+              if (videoId) {
+                applyVideoToLeaf(t, {
+                  type: "youtube",
+                  url: getYouTubeWatchUrl(videoId),
+                });
+              } else {
+                applyVideoToLeaf(t, { type: "url", url });
+              }
               setUploadTarget(null);
               setReplaceVideoTarget(null);
               if (t.subSubId) setActiveLeafId(t.subSubId);
@@ -4592,23 +4543,8 @@ export default function VideoPage() {
               if (target) {
                 applyVideoToLeaf(target, {
                   type: "youtube",
-                  url: normalizeYouTubeUrl(videoId),
-                  videoId,
+                  url: getYouTubeWatchUrl(videoId),
                   fileName: title,
-                  title,
-                  thumbnail: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
-                  contentType: "video",
-                  preferredMode: "video",
-                  sources: [
-                    {
-                      id: `yt-${videoId}`,
-                      url: normalizeYouTubeUrl(videoId),
-                      format: "youtube",
-                      authorized: true,
-                      isPrimary: true,
-                      label: "Official YouTube",
-                    },
-                  ],
                 });
                 if (target.subSubId) setActiveLeafId(target.subSubId);
                 else setActiveLeafId(target.subId);

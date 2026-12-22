@@ -52,15 +52,22 @@ export function CalendarWidget() {
   };
 
   return (
-    <Card className="p-5 bg-card/50 backdrop-blur-sm border-border flex flex-col" style={{ minHeight: 240 }}>
+    <Card className="studio-card p-5 sm:p-6 flex flex-col h-full min-h-[260px] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-          <Clock className="h-4 w-4 text-primary" />
+      <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-border/60">
+        <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+          <span className="h-8 w-8 rounded-xl bg-primary/12 border border-primary/25 flex items-center justify-center">
+            <Clock className="h-4 w-4 text-primary" />
+          </span>
           Today's Schedule
+          {todayEvents.length > 0 && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/12 text-primary border border-primary/20">
+              {todayEvents.length}
+            </span>
+          )}
         </h2>
         <Link href="/calendar">
-          <div className="text-xs text-primary hover:text-primary/80 flex items-center gap-0.5 cursor-pointer group transition-colors">
+          <div className="text-xs font-semibold text-primary hover:text-primary/80 flex items-center gap-1 cursor-pointer group transition-colors px-2.5 py-1 rounded-lg hover:bg-primary/10">
             View Calendar
             <span className="group-hover:translate-x-0.5 transition-transform">→</span>
           </div>
@@ -68,14 +75,16 @@ export function CalendarWidget() {
       </div>
 
       {/* Events list */}
-      <div className="flex-1 overflow-y-auto space-y-2">
+      <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
         {todayEvents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-muted-foreground h-full">
-            <Clock className="h-8 w-8 mb-2 opacity-20" />
-            <p className="text-xs text-center">No events scheduled for today.</p>
+          <div className="flex flex-col items-center justify-center py-8 text-muted-foreground h-full">
+            <div className="h-11 w-11 rounded-2xl bg-primary/10 border border-primary/15 flex items-center justify-center mb-2.5">
+              <Clock className="h-5 w-5 text-primary/60" />
+            </div>
+            <p className="text-xs font-medium text-center">No events scheduled for today.</p>
             <Link href="/calendar">
-              <span className="text-[11px] text-primary hover:underline cursor-pointer mt-2">
-                Add Event →
+              <span className="text-[11px] font-semibold text-primary hover:underline cursor-pointer mt-1.5 inline-block">
+                + Add Event in Calendar
               </span>
             </Link>
           </div>

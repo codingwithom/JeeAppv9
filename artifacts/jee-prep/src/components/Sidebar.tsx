@@ -348,13 +348,13 @@ export function Sidebar() {
         }}
         transition={{ duration: 0.3, ease: "easeInOut" }}
         className={cn(
-          "flex flex-col h-screen bg-sidebar border-r border-white/5 backdrop-blur-xl z-50",
+          "flex flex-col h-screen sidebar-neumorph backdrop-blur-xl z-50",
           "flex-shrink-0 overflow-hidden",
           isMobile ? "fixed left-0 top-0" : "relative"
         )}
       >
         <div className={cn(
-          "p-4 flex h-20 border-b border-white/5 flex-shrink-0",
+          "p-4 flex h-20 border-b border-border/60 flex-shrink-0",
           collapsed && !isMobile ? "flex-col items-center justify-center h-auto gap-3" : "items-center justify-between"
         )}>
           {/* Mobile Close Button */}
@@ -460,11 +460,11 @@ export function Sidebar() {
               >
                 <div
                   className={cn(
-                    "flex items-center gap-3 px-3 py-3 rounded-xl transition-all cursor-pointer group relative",
+                    "flex items-center gap-3 px-3 py-3 rounded-xl cursor-pointer group relative neu-nav-item",
                     active
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-white/5 hover:text-white",
-                    isLocked && "opacity-50 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground"
+                      ? "neu-nav-active text-primary font-semibold"
+                      : "text-muted-foreground hover:text-foreground",
+                    isLocked && "opacity-50 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground hover:shadow-none"
                   )}
                 >
                   {isLocked ? (

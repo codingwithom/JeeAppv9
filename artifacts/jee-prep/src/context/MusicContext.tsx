@@ -1,26 +1,7 @@
-import {
-  createContext,
-  useContext,
-  ReactNode,
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  useMemo,
-} from "react";
+import { createContext, useContext, ReactNode, useState, useEffect, useRef, useCallback } from "react";
+import { loadYouTubeApi } from "@/lib/youtube-api";
 import { useWorkspaceContext } from "./WorkspaceContext";
-import { toast } from "@/hooks/use-toast";
-import {
-  defaultPlaybackManager,
-  createAudioProviders,
-  inferAudioFormatFromUrl,
-  normalizeYouTubeId,
-  normalizeYouTubeUrl,
-  type MediaSourceDescriptor,
-  type NormalizedMediaItem,
-  type PlaybackError,
-  type PlaybackState,
-} from "@/lib/playback";
+import { getInvidiousInstances, getPipedInstances } from "@/utils/youtube";
 
 export interface Song {
   id: string;
@@ -34,26 +15,15 @@ export interface Song {
   duration?: number;
   isLocal?: boolean;
   idbKey?: string;
-  // Backward-compatible multi-engine metadata
-  contentType?: "music" | "video";
-  preferredMode?: "music" | "video";
-  channelName?: string;
-  sources?: MediaSourceDescriptor[];
 }
 
 export interface Playlist {
   id: string;
   name: string;
   songs: Song[];
-}
-
-export interface PlaybackHistoryEntry {
-  songId: string;
-  playlistId?: string;
-  title: string;
-  artist: string;
-  playedAt: number;
-  providerId: string;
+  coverUrl?: string;
+  colorIndex?: number;
+  description?: string;
 }
 
 interface MusicContextType {
@@ -61,9 +31,6 @@ interface MusicContextType {
   currentSong: Song | null;
   currentPlaylistId: string | null;
   isPlaying: boolean;
-  playbackState: PlaybackState;
-  lastPlaybackError: PlaybackError | null;
-  playbackHistory: PlaybackHistoryEntry[];
   volume: number;
   isMuted: boolean;
   progress: number;
@@ -78,12 +45,14 @@ interface MusicContextType {
   addPlaylistWithSongs: (name: string, songs: Song[]) => string;
   deletePlaylist: (id: string) => void;
   renamePlaylist: (id: string, name: string) => void;
+  updatePlaylistCover: (id: string, coverUrl: string | undefined) => void;
+  updatePlaylistColor: (id: string, colorIndex: number | undefined) => void;
+  updatePlaylistDescription: (id: string, description: string | undefined) => void;
   addSongToPlaylist: (playlistId: string, song: Song) => void;
   addLocalSongToPlaylist: (playlistId: string, song: Song, fileData: ArrayBuffer) => Promise<void>;
   removeSongFromPlaylist: (playlistId: string, songId: string) => void;
   updateSong: (playlistId: string, songId: string, updates: Partial<Song>) => void;
   playSong: (song: Song, playlistId?: string) => void;
-  retryLastSong: () => void;
   togglePlay: () => void;
   stopMusic: () => void;
   setVolume: (v: number) => void;
@@ -95,6 +64,7 @@ interface MusicContextType {
   toggleRepeat: () => void;
   getAudioElement: () => HTMLAudioElement | null;
   analyserNode: AnalyserNode | null;
+  hasLiveAnalyser: boolean;
 }
 
 const MusicContext = createContext<MusicContextType | undefined>(undefined);
@@ -107,104 +77,52 @@ function loadPlaylistsFromStorage(): Playlist[] {
   return [{ id: "default", name: "Favorites", songs: [] }];
 }
 
-function loadHistoryFromStorage(): PlaybackHistoryEntry[] {
-  try {
-    const raw = window.localStorage.getItem("jee_music_history");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.slice(0, 50);
-    }
-  } catch {}
-  return [];
+function resolveUrl(url: string): string {
+  if (url.startsWith("yt:")) {
+    const videoId = url.slice(3);
+    const ytUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    return `/api/stream?url=${encodeURIComponent(ytUrl)}`;
+  }
+  return url;
 }
 
-function normalizeSongToMediaItem(song: Song): NormalizedMediaItem {
-  const ytId = normalizeYouTubeId(song.youtubeId || song.url);
-  const sources: MediaSourceDescriptor[] = [];
-
-  // 1. Preserve any explicitly attached authorized sources
-  if (Array.isArray(song.sources)) {
-    for (const s of song.sources) {
-      if (s && s.authorized) sources.push(s);
+function getYouTubeId(song: Song): string | null {
+  if (song.youtubeId) return song.youtubeId;
+  if (song.url?.startsWith("yt:")) return song.url.slice(3);
+  if (song.url) {
+    const patterns = [
+      /[?&]v=([^&#]+)/,
+      /youtu\.be\/([^?#]+)/,
+      /youtube\.com\/embed\/([^?#]+)/,
+      /youtube\.com\/shorts\/([^?#]+)/,
+      /youtube\.com\/live\/([^?#]+)/,
+    ];
+    for (const pattern of patterns) {
+      const m = song.url.match(pattern);
+      if (m) return m[1];
     }
   }
-
-  // 2. Local uploaded audio file (authorized user media)
-  if (song.isLocal && (song.idbKey || song.url?.startsWith("blob:"))) {
-    const hasLocal = sources.some((s) => s.format === "local");
-    if (!hasLocal) {
-      sources.unshift({
-        id: `${song.id}-local`,
-        url: song.url?.startsWith("blob:") ? song.url : `local://${song.idbKey}`,
-        format: "local",
-        localKey: song.idbKey,
-        authorized: true,
-        isPrimary: true,
-        label: "User Uploaded Audio",
-      });
-    }
+  // Backward compat: songs added before the static-hosting migration have
+  // url="/api/stream?url=https://youtube.com/watch?v=XXX" — extract the ID.
+  if (song.url?.includes("/api/stream?url=")) {
+    try {
+      const inner = decodeURIComponent(song.url.split("url=")[1] ?? "");
+      const m =
+        inner.match(/[?&]v=([^&#]+)/) ??
+        inner.match(/youtu\.be\/([^?#]+)/) ??
+        inner.match(/youtube\.com\/(?:embed|shorts|live)\/([^?#]+)/);
+      if (m) return m[1];
+    } catch {}
   }
-
-  // 3. Direct authorized audio URLs (MP3, AAC, M4A, OGG, Opus, WAV, HLS .m3u8, DASH .mpd)
-  if (
-    song.url &&
-    !song.url.startsWith("yt:") &&
-    !song.url.startsWith("ytsearch:") &&
-    !song.url.startsWith("/api/stream") &&
-    !normalizeYouTubeId(song.url)
-  ) {
-    const already = sources.some((s) => s.url === song.url);
-    if (!already) {
-      const fmt = inferAudioFormatFromUrl(song.url);
-      sources.push({
-        id: `${song.id}-direct`,
-        url: song.url,
-        format: fmt,
-        authorized: true,
-        isPrimary: sources.length === 0,
-        label: fmt === "hls" ? "HLS Audio Stream" : "Direct Authorized Audio",
-      });
-    }
-  }
-
-  // Note: YouTube-only songs do NOT attach a hidden video extractor/iframe source in Music mode.
-  // We record videoId so the UI can cleanly offer "Open in Video Player".
-  return {
-    id: song.id,
-    contentType: "music",
-    preferredMode: ytId && sources.length === 0 ? "video" : "music",
-    videoId: ytId ?? undefined,
-    title: song.title,
-    thumbnail: song.coverUrl,
-    channelName: song.channelName || song.artist,
-    duration: song.duration,
-    sources,
-  };
-}
-
-function normalizeSongMetadata(song: Song): Song {
-  const ytId = normalizeYouTubeId(song.youtubeId || song.url);
-  return {
-    ...song,
-    youtubeId: ytId ?? song.youtubeId,
-    url: ytId && !song.isLocal && (!song.url || song.url.startsWith("yt:"))
-      ? normalizeYouTubeUrl(ytId)
-      : song.url,
-    channelName: song.channelName || song.artist,
-    contentType: song.contentType || "music",
-    preferredMode: song.preferredMode || (ytId && !song.isLocal ? "video" : "music"),
-  };
+  return null;
 }
 
 export function MusicProvider({ children }: { children: ReactNode }) {
-  const { writeMedia, readMediaAsBlob, deleteMedia } = useWorkspaceContext();
-
+  const { writeMedia, readMediaAsArrayBuffer } = useWorkspaceContext();
   const [playlists, setPlaylists] = useState<Playlist[]>(loadPlaylistsFromStorage);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [currentPlaylistId, setCurrentPlaylistId] = useState<string | null>(null);
-  const [playbackState, setPlaybackState] = useState<PlaybackState>("idle");
-  const [lastPlaybackError, setLastPlaybackError] = useState<PlaybackError | null>(null);
-  const [playbackHistory, setPlaybackHistory] = useState<PlaybackHistoryEntry[]>(loadHistoryFromStorage);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolumeState] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -213,241 +131,617 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [repeatMode, setRepeatMode] = useState<"none" | "one" | "all">("none");
   const [loopAB, setLoopAB] = useState<[number, number] | null>(null);
   const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
+  const [hasLiveAnalyser, setHasLiveAnalyser] = useState(false);
 
-  const isPlaying = playbackState === "playing";
-
+  // HTML5 Audio refs
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const readMediaRef = useRef(readMediaAsBlob);
-  readMediaRef.current = readMediaAsBlob;
 
+  // YouTube IFrame refs
+  const ytPlayerRef = useRef<any>(null);
+  const ytDivRef = useRef<HTMLDivElement | null>(null);
+  const ytProgressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isYtModeRef = useRef(false);
+  const ytReadyRef = useRef(false);
+  const pendingYtVideoIdRef = useRef<string | null>(null);
+  const activeYtVideoIdRef = useRef<string | null>(null);
+  const ytTriedNocookieRef = useRef<Set<string>>(new Set());
+
+  // Stable value refs
+  const skipSaveRef = useRef(true);
   const progressRef = useRef(0);
   const durationRef = useRef(0);
   const volumeRef = useRef(0.8);
   const isMutedRef = useRef(false);
   const repeatModeRef = useRef<"none" | "one" | "all">("none");
-  const isShuffleRef = useRef(false);
-  const loopABRef = useRef<[number, number] | null>(null);
   const currentSongRef = useRef<Song | null>(null);
   const currentPlaylistIdRef = useRef<string | null>(null);
   const playlistsRef = useRef<Playlist[]>(playlists);
-  const skipSaveRef = useRef(true);
+  const loopABRef = useRef<[number, number] | null>(null);
 
+  // Keep refs in sync with state
   useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode]);
-  useEffect(() => { isShuffleRef.current = isShuffle; }, [isShuffle]);
-  useEffect(() => { loopABRef.current = loopAB; }, [loopAB]);
   useEffect(() => { currentSongRef.current = currentSong; }, [currentSong]);
   useEffect(() => { currentPlaylistIdRef.current = currentPlaylistId; }, [currentPlaylistId]);
   useEffect(() => { playlistsRef.current = playlists; }, [playlists]);
+  useEffect(() => { loopABRef.current = loopAB; }, [loopAB]);
 
-  // Register audio-only providers once on mount & register mutual exclusion handler
+  // ── Restore local song blob URLs from IndexedDB on mount ─────────────────
+  useEffect(() => {
+    const restore = async () => {
+      const stored = loadPlaylistsFromStorage();
+      const hasLocal = stored.some(p => p.songs.some(s => s.isLocal && s.idbKey));
+      if (!hasLocal) { skipSaveRef.current = false; return; }
+      const restored = await Promise.all(
+        stored.map(async p => ({
+          ...p,
+          songs: await Promise.all(
+            p.songs.map(async s => {
+              if (s.isLocal && s.idbKey) {
+                try {
+                  const buf = await readMediaAsArrayBuffer(s.idbKey);
+                  if (buf) {
+                    const blob = new Blob([buf], { type: "audio/mpeg" });
+                    return { ...s, url: URL.createObjectURL(blob) };
+                  }
+                } catch {}
+              }
+              return s;
+            })
+          ),
+        }))
+      );
+      setPlaylists(restored);
+      skipSaveRef.current = false;
+    };
+    restore();
+  }, []);
+
+  // ── Persist playlists ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (skipSaveRef.current) return;
+    const toSave = playlists.map(p => ({
+      ...p,
+      songs: p.songs.map(s => (s.isLocal ? { ...s, url: "" } : s)),
+    }));
+    window.localStorage.setItem("jee_playlists", JSON.stringify(toSave));
+  }, [playlists]);
+
+  // ── Audio element setup ───────────────────────────────────────────────────
   useEffect(() => {
     const audio = new Audio();
     audio.volume = 0.8;
-    audio.preload = "auto";
     audioRef.current = audio;
 
-    const providers = createAudioProviders({
-      readLocalBlob: (key) => readMediaRef.current(key),
-    });
-    for (const p of providers) {
-      defaultPlaybackManager.registry.register(p);
-    }
+    const isSameOriginSrc = (src: string) =>
+      src.startsWith("blob:") ||
+      src.startsWith("data:") ||
+      (typeof window !== "undefined" && src.startsWith(window.location.origin));
 
-    const unregisterStop = defaultPlaybackManager.registerModeStopHandler("music", () => {
-      setPlaybackState("paused");
-    });
-
-    // Safe Web Audio API analyser only for same-origin / blob audio (never mutes cross-origin streams)
-    const onPlayForAnalyser = () => {
-      if (audioCtxRef.current) {
-        if (audioCtxRef.current.state === "suspended") {
-          audioCtxRef.current.resume().catch(() => {});
-        }
+    const initAudioContext = () => {
+      const src = audio.currentSrc || audio.src || "";
+      if (!isSameOriginSrc(src)) {
+        setHasLiveAnalyser(false);
         return;
       }
-      const src = audio.currentSrc || audio.src || "";
-      const isLocalOrSameOrigin =
-        src.startsWith("blob:") ||
-        src.startsWith("data:") ||
-        src.startsWith(window.location.origin);
-      if (!isLocalOrSameOrigin) return;
+      if (audioCtxRef.current) {
+        setHasLiveAnalyser(true);
+        return;
+      }
+      // Avoid silencing cross-origin audio streams via Web Audio CORS restriction
       try {
         const ctx = new AudioContext();
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 128;
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.52;
+        analyser.minDecibels = -88;
+        analyser.maxDecibels = -10;
         const source = ctx.createMediaElementSource(audio);
         source.connect(analyser);
         analyser.connect(ctx.destination);
         audioCtxRef.current = ctx;
         setAnalyserNode(analyser);
-      } catch {}
+        setHasLiveAnalyser(true);
+      } catch {
+        setHasLiveAnalyser(false);
+      }
     };
-    audio.addEventListener("play", onPlayForAnalyser);
+
+    const onTimeUpdate = () => {
+      setProgress(audio.currentTime);
+      progressRef.current = audio.currentTime;
+      if (loopABRef.current) {
+        if (audio.currentTime >= loopABRef.current[1] || audio.currentTime < loopABRef.current[0]) {
+          audio.currentTime = loopABRef.current[0];
+        }
+      }
+    };
+    const onLoadedMetadata = () => {
+      setDuration(audio.duration);
+      durationRef.current = audio.duration;
+    };
+    const onPlay = () => {
+      initAudioContext();
+      if (audioCtxRef.current?.state === "suspended") {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    };
+    const onEnded = () => {
+      if (repeatModeRef.current === "one") {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+        return;
+      }
+      handleSongEndRef.current();
+    };
+
+    audio.addEventListener("timeupdate", onTimeUpdate);
+    audio.addEventListener("loadedmetadata", onLoadedMetadata);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("ended", onEnded);
 
     return () => {
-      unregisterStop();
-      audio.removeEventListener("play", onPlayForAnalyser);
-      defaultPlaybackManager.stopMode("music", false);
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
-        audioCtxRef.current = null;
-      }
-      audioRef.current = null;
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.removeEventListener("loadedmetadata", onLoadedMetadata);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("ended", onEnded);
+      audio.pause();
     };
   }, []);
 
-  // Persist playlists (excluding ephemeral blob URLs)
-  useEffect(() => {
-    if (skipSaveRef.current) {
-      skipSaveRef.current = false;
-      return;
-    }
-    try {
-      const toSave = playlists.map((p) => ({
-        ...p,
-        songs: p.songs.map((s) => (s.isLocal ? { ...s, url: "" } : s)),
-      }));
-      window.localStorage.setItem("jee_playlists", JSON.stringify(toSave));
-    } catch {}
-  }, [playlists]);
-
-  const recordConfirmedPlay = useCallback((song: Song, playlistId: string | undefined, providerId: string) => {
-    setPlaybackHistory((prev) => {
-      const entry: PlaybackHistoryEntry = {
-        songId: song.id,
-        playlistId,
-        title: song.title,
-        artist: song.artist,
-        playedAt: Date.now(),
-        providerId,
-      };
-      const next = [entry, ...prev.filter((h) => h.songId !== song.id)].slice(0, 50);
-      try { window.localStorage.setItem("jee_music_history", JSON.stringify(next)); } catch {}
-      return next;
-    });
-  }, []);
-
-  const playSongRef = useRef<(song: Song, playlistId?: string) => void>(() => {});
-
+  // ── handleSongEnd — kept as a ref so YouTube player can call the latest version ──
+  const handleSongEndRef = useRef<() => void>(() => {});
   const handleSongEnd = useCallback(() => {
     const rm = repeatModeRef.current;
+    if (rm === "one") return; // handled by audio element / YT onStateChange
+
     const cs = currentSongRef.current;
     const cpid = currentPlaylistIdRef.current;
     const pls = playlistsRef.current;
-    if (!cs || !cpid) {
-      setPlaybackState("ended");
-      return;
-    }
-    if (rm === "one") {
-      playSongRef.current(cs, cpid);
-      return;
-    }
-    const playlist = pls.find((p) => p.id === cpid);
-    if (!playlist || playlist.songs.length === 0) {
-      setPlaybackState("ended");
-      return;
-    }
-    const idx = playlist.songs.findIndex((s) => s.id === cs.id);
+
+    if (!cs || !cpid) { setIsPlaying(false); return; }
+    const playlist = pls.find(p => p.id === cpid);
+    if (!playlist || playlist.songs.length === 0) { setIsPlaying(false); return; }
+
+    const idx = playlist.songs.findIndex(s => s.id === cs.id);
     let nextIdx: number;
-    if (isShuffleRef.current && playlist.songs.length > 1) {
-      let rand = idx;
-      while (rand === idx) rand = Math.floor(Math.random() * playlist.songs.length);
-      nextIdx = rand;
-    } else if (rm === "none") {
-      if (idx >= playlist.songs.length - 1) {
-        setPlaybackState("ended");
-        return;
-      }
+    if (rm === "none") {
+      if (idx >= playlist.songs.length - 1) { setIsPlaying(false); return; }
       nextIdx = idx + 1;
     } else {
       nextIdx = (idx + 1) % playlist.songs.length;
     }
-    playSongRef.current(playlist.songs[nextIdx], cpid);
+    const next = playlist.songs[nextIdx];
+    playSongRef.current(next, cpid);
   }, []);
 
+  useEffect(() => { handleSongEndRef.current = handleSongEnd; }, [handleSongEnd]);
+
+  // ── YouTube IFrame helpers (v4 method with safe child mount & fallback) ───
+  const playYouTubeSong = useCallback(async (videoId: string, useNocookie = false) => {
+    activeYtVideoIdRef.current = videoId;
+    try {
+      await loadYouTubeApi();
+      const YT = (window as any).YT;
+      if (!YT?.Player) return;
+      if (activeYtVideoIdRef.current !== videoId) return;
+
+      if (ytProgressIntervalRef.current) {
+        clearInterval(ytProgressIntervalRef.current);
+        ytProgressIntervalRef.current = null;
+      }
+
+      const startProgress = (player: any) => {
+        if (ytProgressIntervalRef.current) clearInterval(ytProgressIntervalRef.current);
+        ytProgressIntervalRef.current = setInterval(() => {
+          try {
+            const t = player.getCurrentTime?.() ?? 0;
+            const d = player.getDuration?.() ?? 0;
+            setProgress(t); progressRef.current = t;
+            if (d > 0) { setDuration(d); durationRef.current = d; }
+            if (loopABRef.current) {
+              if (t >= loopABRef.current[1] || t < loopABRef.current[0]) {
+                player.seekTo(loopABRef.current[0], true);
+              }
+            }
+          } catch {}
+        }, 200);
+      };
+
+      // Reuse existing ready player for fast switching (v4 method)
+      if (
+        !useNocookie &&
+        ytPlayerRef.current &&
+        ytReadyRef.current &&
+        typeof ytPlayerRef.current.loadVideoById === "function"
+      ) {
+        pendingYtVideoIdRef.current = null;
+        ytPlayerRef.current.loadVideoById(videoId);
+        ytPlayerRef.current.setVolume(Math.round(volumeRef.current * 100));
+        if (isMutedRef.current) ytPlayerRef.current.mute();
+        else ytPlayerRef.current.unMute();
+        return;
+      }
+
+      // If player is still initializing, queue the latest video instead of replacing its DOM node
+      if (!useNocookie && ytPlayerRef.current && !ytReadyRef.current) {
+        pendingYtVideoIdRef.current = videoId;
+        return;
+      }
+
+      if (!ytDivRef.current) return;
+
+      // Destroy previous player cleanly and mount into a fresh child div so React's ref stays intact
+      if (ytPlayerRef.current) {
+        try { ytPlayerRef.current.destroy(); } catch {}
+        ytPlayerRef.current = null;
+      }
+      ytReadyRef.current = false;
+      ytDivRef.current.innerHTML = "";
+      const mountNode = document.createElement("div");
+      mountNode.style.width = "100%";
+      mountNode.style.height = "100%";
+      ytDivRef.current.appendChild(mountNode);
+
+      const fallbackToStream = (failedVideoId: string) => {
+        if (activeYtVideoIdRef.current !== failedVideoId) return;
+        const audio = audioRef.current;
+        if (!audio) {
+          setIsPlaying(false);
+          return;
+        }
+        isYtModeRef.current = false;
+        audio.src = resolveUrl(`yt:${failedVideoId}`);
+        audio.volume = volumeRef.current;
+        audio.muted = isMutedRef.current;
+        audio.play().then(() => setIsPlaying(true)).catch((err) => {
+          console.error(`[Music Fallback Error] Stream unavailable for ${failedVideoId}:`, err);
+          setIsPlaying(false);
+        });
+      };
+
+      const playerConfig: Record<string, any> = {
+        height: "200",
+        width: "200",
+        videoId,
+        playerVars: {
+          autoplay: 1,
+          controls: 0,
+          playsinline: 1,
+          rel: 0,
+          iv_load_policy: 3,
+          ...(typeof window !== "undefined" &&
+          window.location.origin &&
+          window.location.origin !== "null" &&
+          (window.location.protocol === "https:" || window.location.protocol === "http:")
+            ? { origin: window.location.origin }
+            : {}),
+        },
+        events: {
+          onReady: (e: any) => {
+            ytReadyRef.current = true;
+            e.target.setVolume(Math.round(volumeRef.current * 100));
+            if (isMutedRef.current) e.target.mute();
+            else e.target.unMute();
+            const queued = pendingYtVideoIdRef.current;
+            if (queued && queued !== videoId) {
+              pendingYtVideoIdRef.current = null;
+              e.target.loadVideoById(queued);
+              return;
+            }
+            if (isYtModeRef.current) {
+              e.target.playVideo();
+            }
+          },
+          onStateChange: (e: any) => {
+            const State = YT.PlayerState;
+            if (e.data === State.PLAYING) {
+              setIsPlaying(true);
+              const dur = e.target.getDuration?.() ?? 0;
+              if (dur > 0) { setDuration(dur); durationRef.current = dur; }
+              startProgress(e.target);
+            } else if (e.data === State.PAUSED) {
+              setIsPlaying(false);
+            } else if (e.data === State.ENDED) {
+              setIsPlaying(false);
+              if (ytProgressIntervalRef.current) {
+                clearInterval(ytProgressIntervalRef.current);
+                ytProgressIntervalRef.current = null;
+              }
+              if (repeatModeRef.current === "one") {
+                e.target.seekTo(0, true);
+                e.target.playVideo();
+              } else {
+                handleSongEndRef.current();
+              }
+            }
+          },
+          onError: (e: any) => {
+            const failedId = activeYtVideoIdRef.current || videoId;
+            console.warn(`[Music YT Error] Code ${e?.data} for ${failedId} (nocookie=${useNocookie})`);
+            if (!useNocookie && !ytTriedNocookieRef.current.has(failedId)) {
+              ytTriedNocookieRef.current.add(failedId);
+              playYouTubeSong(failedId, true);
+              return;
+            }
+            fallbackToStream(failedId);
+          },
+        },
+      };
+
+      if (useNocookie) {
+        playerConfig.host = "https://www.youtube-nocookie.com";
+      }
+
+      ytPlayerRef.current = new YT.Player(mountNode, playerConfig);
+    } catch (err) {
+      console.error("YouTube IFrame error:", err);
+      setIsPlaying(false);
+    }
+  }, []);
+
+  // Keep a ref to playSong so handleSongEnd can call the latest version
+  const playSongRef = useRef<(song: Song, playlistId?: string) => void>(() => {});
+
   const playSong = useCallback(async (song: Song, playlistId?: string) => {
-    const normalized = normalizeSongMetadata(song);
-    setCurrentSong(normalized);
+    setCurrentSong(song);
     if (playlistId) setCurrentPlaylistId(playlistId);
     setProgress(0);
-    setDuration(normalized.duration || 0);
+    setDuration(0);
     progressRef.current = 0;
-    durationRef.current = normalized.duration || 0;
+    durationRef.current = 0;
     setLoopAB(null);
     loopABRef.current = null;
-    setLastPlaybackError(null);
 
-    const mediaItem = normalizeSongToMediaItem(normalized);
+    if (ytProgressIntervalRef.current) {
+      clearInterval(ytProgressIntervalRef.current);
+      ytProgressIntervalRef.current = null;
+    }
 
-    await defaultPlaybackManager.play({
-      item: mediaItem,
-      mode: "music",
-      mediaElement: audioRef.current,
-      volume: volumeRef.current,
-      muted: isMutedRef.current,
-      autoplay: true,
-      onStateChange: (st) => {
-        setPlaybackState(st);
-        if (st === "ended") {
-          handleSongEnd();
+    let ytId = getYouTubeId(song);
+
+    // Just-In-Time resolution for Spotify tracks mapped via "ytsearch:"
+    if (!ytId && song.url && song.url.startsWith("ytsearch:")) {
+      const query = song.url.slice(9);
+      console.log(`[Spotify→Audio] Resolving: "${query}"`);
+
+      const searchQuery = `${query} audio official`;
+
+      // Strategy 1: Try Invidious / Piped APIs
+      if (!ytId) {
+        const invidious_instances = await getInvidiousInstances();
+        const piped_instances = getPipedInstances();
+
+        const allSearchTasks = [
+          ...invidious_instances.map(async (instance) => {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 4000);
+            const res = await fetch(`${instance}/api/v1/search?q=${encodeURIComponent(searchQuery)}&type=video`, { signal: controller.signal });
+            clearTimeout(timeout);
+            if (!res.ok) throw new Error("error");
+            const data = await res.json();
+            if (Array.isArray(data) && data[0]?.videoId) {
+              return { ytId: data[0].videoId, duration: data[0].lengthSeconds || 0, title: data[0].title };
+            }
+            throw new Error("No data");
+          }),
+          ...piped_instances.map(async (instance) => {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 4000);
+            const res = await fetch(`${instance}/search?q=${encodeURIComponent(searchQuery)}&filter=videos`, { signal: controller.signal });
+            clearTimeout(timeout);
+            if (!res.ok) throw new Error("error");
+            const data = await res.json();
+            const videos = data?.items?.filter((item: any) => item.type === "stream");
+            if (videos && videos[0]) {
+              const vId = videos[0].url.includes("?v=") ? videos[0].url.split("?v=")[1].split("&")[0] : videos[0].url.split("/").pop();
+              return { ytId: vId, duration: videos[0].duration || 0, title: videos[0].title };
+            }
+            throw new Error("No data");
+          })
+        ];
+
+        try {
+          const result = await Promise.any(allSearchTasks);
+          ytId = result.ytId;
+          console.log(`[Search→Audio SUCCESS] Found: ${result.title} (${ytId})`);
+          if (playlistId) {
+            setPlaylists(prev => prev.map(p =>
+              p.id === playlistId ? {
+                ...p,
+                songs: p.songs.map(s =>
+                  s.id === song.id ? {
+                    ...s,
+                    youtubeId: ytId ?? undefined,
+                    url: `https://www.youtube.com/watch?v=${ytId}`,
+                    duration: result.duration || 0
+                  } : s
+                )
+              } : p
+            ));
+          }
+        } catch {
+          console.warn(`[Search→Audio] API searches failed`);
         }
-      },
-      onProgress: (cur, dur) => {
-        setProgress(cur);
-        progressRef.current = cur;
-        if (dur > 0) {
-          setDuration(dur);
-          durationRef.current = dur;
+      }
+
+      // Strategy 2: Try YouTube HTML scraping as fallback (with timeout)
+      if (!ytId) {
+        try {
+          const fetchHtml = async (targetUrl: string) => {
+            try {
+              const controller = new AbortController();
+              const timeout = setTimeout(() => controller.abort(), 4000);
+              const res = await fetch(
+                `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
+                { signal: controller.signal }
+              );
+              clearTimeout(timeout);
+              if (res.ok) {
+                const data = await res.json();
+                if (data.contents) return data.contents;
+              }
+            } catch {}
+
+            try {
+              const controller = new AbortController();
+              const timeout = setTimeout(() => controller.abort(), 4000);
+              const res = await fetch(
+                `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`,
+                { signal: controller.signal }
+              );
+              clearTimeout(timeout);
+              if (res.ok) return await res.text();
+            } catch {}
+
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 4000);
+            const res2 = await fetch(
+              `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+              { signal: controller.signal }
+            );
+            clearTimeout(timeout);
+            if (!res2.ok) throw new Error("Failed to fetch proxy");
+            return await res2.text();
+          };
+
+          const html = await fetchHtml(
+            `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&gl=US&hl=en`
+          );
+
+          const match = html.match(/ytInitialData\s*=\s*(\{[\s\S]+?\});/s)
+            || html.match(/var\s+ytInitialData\s*=\s*(\{[\s\S]+?\});/s)
+            || html.match(/window\["ytInitialData"\]\s*=\s*(\{[\s\S]+?\});/s);
+
+          if (match) {
+            try {
+              const ytData = JSON.parse(match[1]);
+              let firstVideoId: string | null = null;
+              const findVideo = (obj: any) => {
+                if (firstVideoId) return;
+                if (Array.isArray(obj)) {
+                  for (const item of obj) findVideo(item);
+                } else if (obj !== null && typeof obj === "object") {
+                  if (obj.videoRenderer && obj.videoRenderer.videoId) {
+                    firstVideoId = obj.videoRenderer.videoId;
+                  } else {
+                    for (const key of Object.keys(obj)) findVideo(obj[key]);
+                  }
+                }
+              };
+              findVideo(ytData);
+
+              if (firstVideoId) {
+                ytId = firstVideoId;
+                console.log(`[Search→Audio SUCCESS] Found via YouTube: ${firstVideoId}`);
+                if (playlistId) {
+                  setPlaylists(prev => prev.map(p =>
+                    p.id === playlistId ? {
+                      ...p,
+                      songs: p.songs.map(s =>
+                        s.id === song.id ? {
+                          ...s,
+                          youtubeId: firstVideoId ?? undefined,
+                          url: `https://www.youtube.com/watch?v=${firstVideoId}`
+                        } : s
+                      )
+                    } : p
+                  ));
+                }
+              } else {
+                console.warn(`[Search→Audio] No results for: "${query}"`);
+              }
+            } catch (parseErr) {
+              console.warn(`[Search→Audio] Parse error: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`);
+            }
+          }
+        } catch (err) {
+          console.warn(`[Search→Audio] Scrape failed: ${err instanceof Error ? err.message : String(err)}`);
         }
-        const ab = loopABRef.current;
-        if (ab && (cur >= ab[1] || cur < ab[0])) {
-          const session = defaultPlaybackManager.getActiveSession("music");
-          session?.provider.seek(ab[0]);
+      }
+
+      if (!ytId) {
+        console.error(`[Search→Audio FAILED] Could not find audio for: "${query}"`);
+      }
+    }
+
+    if (ytId) {
+      // YouTube IFrame mode
+      isYtModeRef.current = true;
+      setHasLiveAnalyser(false);
+      if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; }
+      setIsPlaying(false);
+      playYouTubeSong(ytId);
+    } else {
+      // HTML5 Audio mode
+      isYtModeRef.current = false;
+      activeYtVideoIdRef.current = null;
+      pendingYtVideoIdRef.current = null;
+      if (ytPlayerRef.current) {
+        try { ytPlayerRef.current.pauseVideo(); } catch {}
+      }
+      if (song.url && audioRef.current && !song.url.startsWith("ytsearch:")) {
+        const resolved = resolveUrl(song.url);
+        const canAnalyze =
+          resolved.startsWith("blob:") ||
+          resolved.startsWith("data:") ||
+          resolved.startsWith("/") ||
+          (typeof window !== "undefined" && resolved.startsWith(window.location.origin));
+        setHasLiveAnalyser(canAnalyze);
+        audioRef.current.src = resolved;
+        if (audioCtxRef.current?.state === "suspended") {
+          audioCtxRef.current.resume().catch(() => {});
         }
-      },
-      onConfirmedPlay: (_item, providerId) => {
-        recordConfirmedPlay(normalized, playlistId, providerId);
-      },
-      onError: (err) => {
-        setLastPlaybackError(err);
-        toast({
-          title: err.category === "no_authorized_source"
-            ? "Audio-only source required"
-            : `Playback error (${err.code})`,
-          description: err.message,
-          variant: "destructive",
+        audioRef.current.play().then(() => setIsPlaying(true)).catch(err => {
+          console.error(`[Playback Error] Failed to play audio for: ${song.title}`, err);
+          setIsPlaying(false);
         });
-      },
-    });
-  }, [handleSongEnd, recordConfirmedPlay]);
+      } else if (song.url?.startsWith("ytsearch:")) {
+        setHasLiveAnalyser(false);
+        console.error(`[Search Playback Failed] Could not resolve to YouTube: "${song.title}" by ${song.artist}. Try adding again or use a different track.`);
+        setIsPlaying(false);
+      }
+    }
+  }, [playYouTubeSong]);
 
   useEffect(() => { playSongRef.current = playSong; }, [playSong]);
 
-  const retryLastSong = useCallback(() => {
-    const cs = currentSongRef.current;
-    if (cs) void playSong(cs, currentPlaylistIdRef.current ?? undefined);
-  }, [playSong]);
-
   const togglePlay = useCallback(() => {
-    const session = defaultPlaybackManager.getActiveSession("music");
-    if (!session) {
-      if (currentSongRef.current) {
-        void playSong(currentSongRef.current, currentPlaylistIdRef.current ?? undefined);
+    if (!currentSongRef.current) return;
+    if (isYtModeRef.current && ytPlayerRef.current) {
+      if (isPlaying) {
+        ytPlayerRef.current.pauseVideo();
+      } else {
+        ytPlayerRef.current.playVideo();
       }
       return;
     }
-    if (playbackState === "playing") {
-      session.provider.pause();
+    if (!audioRef.current) return;
+    if (isPlaying) {
+      audioRef.current.pause();
+      setIsPlaying(false);
     } else {
-      void session.provider.play();
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(console.error);
     }
-  }, [playbackState, playSong]);
+  }, [isPlaying]);
 
   const stopMusic = useCallback(() => {
-    defaultPlaybackManager.stopMode("music", false);
-    setPlaybackState("idle");
-    setLastPlaybackError(null);
+    activeYtVideoIdRef.current = null;
+    pendingYtVideoIdRef.current = null;
+    if (ytProgressIntervalRef.current) {
+      clearInterval(ytProgressIntervalRef.current);
+      ytProgressIntervalRef.current = null;
+    }
+    if (isYtModeRef.current && ytPlayerRef.current) {
+      try { ytPlayerRef.current.pauseVideo(); } catch {}
+      isYtModeRef.current = false;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setIsPlaying(false);
+    setHasLiveAnalyser(false);
     setCurrentSong(null);
     setCurrentPlaylistId(null);
     setProgress(0);
@@ -458,33 +752,123 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const clamped = Math.max(0, Math.min(1, v));
     setVolumeState(clamped);
     volumeRef.current = clamped;
-    if (clamped > 0 && isMutedRef.current) {
-      isMutedRef.current = false;
+    if (isMutedRef.current && clamped > 0) {
       setIsMuted(false);
+      isMutedRef.current = false;
     }
-    const session = defaultPlaybackManager.getActiveSession("music");
-    session?.provider.setVolume(clamped);
-    if (audioRef.current) audioRef.current.volume = clamped;
+    if (audioRef.current) {
+      audioRef.current.volume = clamped;
+      audioRef.current.muted = false;
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.setVolume(Math.round(clamped * 100));
+        if (clamped > 0) ytPlayerRef.current.unMute();
+      } catch {}
+    }
   }, []);
 
   const toggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const next = !prev;
-      isMutedRef.current = next;
-      const session = defaultPlaybackManager.getActiveSession("music");
-      session?.provider.setMuted(next);
-      if (audioRef.current) audioRef.current.muted = next;
-      return next;
-    });
+    const nowMuted = !isMutedRef.current;
+    isMutedRef.current = nowMuted;
+    setIsMuted(nowMuted);
+    if (audioRef.current) audioRef.current.muted = nowMuted;
+    if (ytPlayerRef.current) {
+      try { if (nowMuted) ytPlayerRef.current.mute(); else ytPlayerRef.current.unMute(); } catch {}
+    }
   }, []);
 
   const seek = useCallback((time: number) => {
-    const dur = durationRef.current;
-    const clamped = dur > 0 && Number.isFinite(dur) ? Math.max(0, Math.min(time, dur)) : Math.max(0, time);
+    if (!Number.isFinite(time) || time < 0) return;
+    const clamped = durationRef.current > 0 ? Math.min(time, durationRef.current) : time;
     setProgress(clamped);
     progressRef.current = clamped;
-    const session = defaultPlaybackManager.getActiveSession("music");
-    session?.provider.seek(clamped);
+    if (isYtModeRef.current && ytPlayerRef.current) {
+      try { ytPlayerRef.current.seekTo(clamped, true); } catch {}
+      return;
+    }
+    if (audioRef.current) {
+      try { audioRef.current.currentTime = clamped; } catch {}
+    }
+  }, []);
+
+  // ── Keyboard shortcuts ────────────────────────────────────────────────────
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      const editable = (e.target as HTMLElement)?.isContentEditable;
+      if (tag === "input" || tag === "textarea" || tag === "select" || editable) return;
+
+      switch (e.key) {
+        case "ArrowRight": {
+          e.preventDefault();
+          const next = progressRef.current + 5;
+          const dur = durationRef.current;
+          const clamped = dur > 0 && Number.isFinite(dur) ? Math.min(next, dur) : next;
+          if (Number.isFinite(clamped)) {
+            if (isYtModeRef.current && ytPlayerRef.current) {
+              try { ytPlayerRef.current.seekTo(clamped, true); } catch {}
+            } else if (audioRef.current) {
+              try { audioRef.current.currentTime = clamped; } catch {}
+            }
+            setProgress(clamped);
+            progressRef.current = clamped;
+          }
+          break;
+        }
+        case "ArrowLeft": {
+          e.preventDefault();
+          const prev = Math.max(0, progressRef.current - 5);
+          if (isYtModeRef.current && ytPlayerRef.current) {
+            try { ytPlayerRef.current.seekTo(prev, true); } catch {}
+          } else if (audioRef.current) {
+            try { audioRef.current.currentTime = prev; } catch {}
+          }
+          setProgress(prev);
+          progressRef.current = prev;
+          break;
+        }
+        case "ArrowUp": {
+          e.preventDefault();
+          const newVol = Math.min(1, volumeRef.current + 0.1);
+          const rounded = Math.round(newVol * 10) / 10;
+          setVolumeState(rounded);
+          volumeRef.current = rounded;
+          if (isMutedRef.current) { isMutedRef.current = false; setIsMuted(false); }
+          if (audioRef.current) { audioRef.current.volume = rounded; audioRef.current.muted = false; }
+          if (ytPlayerRef.current) {
+            try { ytPlayerRef.current.setVolume(Math.round(rounded * 100)); ytPlayerRef.current.unMute(); } catch {}
+          }
+          break;
+        }
+        case "ArrowDown": {
+          e.preventDefault();
+          const newVol = Math.max(0, volumeRef.current - 0.1);
+          const rounded = Math.round(newVol * 10) / 10;
+          setVolumeState(rounded);
+          volumeRef.current = rounded;
+          if (audioRef.current) audioRef.current.volume = rounded;
+          if (ytPlayerRef.current) {
+            try { ytPlayerRef.current.setVolume(Math.round(rounded * 100)); } catch {}
+          }
+          break;
+        }
+        case "m":
+        case "M": {
+          e.preventDefault();
+          const nowMuted = !isMutedRef.current;
+          isMutedRef.current = nowMuted;
+          setIsMuted(nowMuted);
+          if (audioRef.current) audioRef.current.muted = nowMuted;
+          if (ytPlayerRef.current) {
+            try { if (nowMuted) ytPlayerRef.current.mute(); else ytPlayerRef.current.unMute(); } catch {}
+          }
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const nextSong = useCallback(() => {
@@ -492,226 +876,140 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const cpid = currentPlaylistIdRef.current;
     const pls = playlistsRef.current;
     if (!cs || !cpid) return;
-    const playlist = pls.find((p) => p.id === cpid);
+    const playlist = pls.find(p => p.id === cpid);
     if (!playlist || playlist.songs.length === 0) return;
-    const idx = playlist.songs.findIndex((s) => s.id === cs.id);
-    const nextIdx =
-      isShuffleRef.current && playlist.songs.length > 1
-        ? (idx + 1 + Math.floor(Math.random() * (playlist.songs.length - 1))) % playlist.songs.length
-        : (idx + 1) % playlist.songs.length;
-    void playSong(playlist.songs[nextIdx], cpid);
-  }, [playSong]);
+    const idx = playlist.songs.findIndex(s => s.id === cs.id);
+    const nextIdx = isShuffle
+      ? Math.floor(Math.random() * playlist.songs.length)
+      : (idx + 1) % playlist.songs.length;
+    playSong(playlist.songs[nextIdx], cpid);
+  }, [isShuffle, playSong]);
 
   const prevSong = useCallback(() => {
     const cs = currentSongRef.current;
     const cpid = currentPlaylistIdRef.current;
     const pls = playlistsRef.current;
     if (!cs || !cpid) return;
-    if (progressRef.current > 3) {
-      seek(0);
+    if (!isYtModeRef.current && audioRef.current && audioRef.current.currentTime > 3) {
+      try { audioRef.current.currentTime = 0; } catch {}
       return;
     }
-    const playlist = pls.find((p) => p.id === cpid);
-    if (!playlist || playlist.songs.length === 0) return;
-    const idx = playlist.songs.findIndex((s) => s.id === cs.id);
-    const prevIdx = (idx - 1 + playlist.songs.length) % playlist.songs.length;
-    void playSong(playlist.songs[prevIdx], cpid);
-  }, [playSong, seek]);
-
-  const addPlaylist = useCallback((name: string) => {
-    setPlaylists((prev) => [...prev, { id: Date.now().toString(), name, songs: [] }]);
-  }, []);
-
-  const addPlaylistWithSongs = useCallback((name: string, songs: Song[]): string => {
-    const newId = Date.now().toString();
-    setPlaylists((prev) => [...prev, { id: newId, name, songs: songs.map(normalizeSongMetadata) }]);
-    return newId;
-  }, []);
-
-  const deletePlaylist = useCallback((id: string) => {
-    setPlaylists((prev) => prev.filter((p) => p.id !== id));
-  }, []);
-
-  const renamePlaylist = useCallback((id: string, name: string) => {
-    setPlaylists((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
-  }, []);
-
-  const addSongToPlaylist = useCallback((playlistId: string, song: Song) => {
-    const normalized = normalizeSongMetadata(song);
-    setPlaylists((prev) =>
-      prev.map((p) => (p.id === playlistId ? { ...p, songs: [...p.songs, normalized] } : p)),
-    );
-  }, []);
-
-  const addLocalSongToPlaylist = useCallback(
-    async (playlistId: string, song: Song, fileData: ArrayBuffer): Promise<void> => {
-      if (song.idbKey) await writeMedia(song.idbKey, fileData);
-      addSongToPlaylist(playlistId, { ...song, isLocal: true, contentType: "music", preferredMode: "music" });
-    },
-    [writeMedia, addSongToPlaylist],
-  );
-
-  const removeSongFromPlaylist = useCallback(
-    (playlistId: string, songId: string) => {
-      setPlaylists((prev) => {
-        const pl = prev.find((p) => p.id === playlistId);
-        const target = pl?.songs.find((s) => s.id === songId);
-        if (target?.isLocal && target.idbKey) {
-          void deleteMedia(target.idbKey);
+    if (isYtModeRef.current && ytPlayerRef.current) {
+      try {
+        if ((ytPlayerRef.current.getCurrentTime?.() ?? 0) > 3) {
+          ytPlayerRef.current.seekTo(0, true);
+          return;
         }
-        return prev.map((p) =>
-          p.id === playlistId ? { ...p, songs: p.songs.filter((s) => s.id !== songId) } : p,
-        );
-      });
-    },
-    [deleteMedia],
-  );
+      } catch {}
+    }
+    const playlist = pls.find(p => p.id === cpid);
+    if (!playlist || playlist.songs.length === 0) return;
+    const idx = playlist.songs.findIndex(s => s.id === cs.id);
+    const prevIdx = (idx - 1 + playlist.songs.length) % playlist.songs.length;
+    playSong(playlist.songs[prevIdx], cpid);
+  }, [playSong]);
 
-  const updateSong = useCallback((playlistId: string, songId: string, updates: Partial<Song>) => {
-    setPlaylists((prev) =>
-      prev.map((p) =>
-        p.id === playlistId
-          ? { ...p, songs: p.songs.map((s) => (s.id === songId ? normalizeSongMetadata({ ...s, ...updates }) : s)) }
-          : p,
-      ),
+  const addPlaylist = (name: string) =>
+    setPlaylists(prev => [...prev, { id: Date.now().toString(), name, songs: [] }]);
+
+  const addPlaylistWithSongs = (name: string, songs: Song[]): string => {
+    const newId = Date.now().toString();
+    setPlaylists(prev => [...prev, { id: newId, name, songs }]);
+    return newId;
+  };
+
+  const deletePlaylist = (id: string) =>
+    setPlaylists(prev => prev.filter(p => p.id !== id));
+
+  const renamePlaylist = (id: string, name: string) =>
+    setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, name } : p)));
+
+  const updatePlaylistCover = (id: string, coverUrl: string | undefined) =>
+    setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, coverUrl } : p)));
+
+  const updatePlaylistColor = (id: string, colorIndex: number | undefined) =>
+    setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, colorIndex } : p)));
+
+  const updatePlaylistDescription = (id: string, description: string | undefined) =>
+    setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, description } : p)));
+
+  const addSongToPlaylist = (playlistId: string, song: Song) =>
+    setPlaylists(prev =>
+      prev.map(p => (p.id === playlistId ? { ...p, songs: [...p.songs, song] } : p))
     );
-  }, []);
+
+  const addLocalSongToPlaylist = async (
+    playlistId: string, song: Song, fileData: ArrayBuffer
+  ): Promise<void> => {
+    if (song.idbKey) await writeMedia(song.idbKey, fileData);
+    addSongToPlaylist(playlistId, song);
+  };
+
+  const removeSongFromPlaylist = (playlistId: string, songId: string) =>
+    setPlaylists(prev =>
+      prev.map(p =>
+        p.id === playlistId ? { ...p, songs: p.songs.filter(s => s.id !== songId) } : p
+      )
+    );
+
+  const updateSong = (playlistId: string, songId: string, updates: Partial<Song>) => {
+    setPlaylists(prev =>
+      prev.map(p =>
+        p.id === playlistId
+          ? { ...p, songs: p.songs.map(s => s.id === songId ? { ...s, ...updates } : s) }
+          : p
+      )
+    );
+    setCurrentSong(prev => (prev && prev.id === songId ? { ...prev, ...updates } : prev));
+  };
 
   const reorderPlaylists = useCallback((newPlaylists: Playlist[]) => {
     setPlaylists(newPlaylists);
   }, []);
 
   const reorderSongs = useCallback((playlistId: string, newSongs: Song[]) => {
-    setPlaylists((prev) => prev.map((p) => (p.id === playlistId ? { ...p, songs: newSongs } : p)));
+    setPlaylists(prev => prev.map(p => p.id === playlistId ? { ...p, songs: newSongs } : p));
   }, []);
 
-  const toggleShuffle = useCallback(() => setIsShuffle((prev) => !prev), []);
-  const toggleRepeat = useCallback(
-    () => setRepeatMode((prev) => (prev === "none" ? "all" : prev === "all" ? "one" : "none")),
-    [],
+  const toggleShuffle = () => setIsShuffle(prev => !prev);
+  const toggleRepeat = () =>
+    setRepeatMode(prev => (prev === "none" ? "all" : prev === "all" ? "one" : "none"));
+
+  const getAudioElement = () => audioRef.current;
+
+  return (
+    <MusicContext.Provider
+      value={{
+        playlists, currentSong, currentPlaylistId, isPlaying, volume, isMuted,
+        progress, duration, isShuffle, repeatMode, analyserNode, hasLiveAnalyser,
+        loopAB, setLoopAB,
+        addPlaylist, addPlaylistWithSongs, deletePlaylist, renamePlaylist, updatePlaylistCover,
+        updatePlaylistColor, updatePlaylistDescription,
+        reorderPlaylists, reorderSongs,
+        addSongToPlaylist, addLocalSongToPlaylist, removeSongFromPlaylist,
+        updateSong,
+        playSong, togglePlay, stopMusic, setVolume, toggleMute, seek,
+        nextSong, prevSong, toggleShuffle, toggleRepeat, getAudioElement,
+      }}
+    >
+      {children}
+      {/* Hidden div for YouTube IFrame music player (200x200 offscreen satisfies YouTube embed minimum) */}
+      <div
+        ref={ytDivRef}
+        id="jee-yt-music-player"
+        style={{
+          position: "fixed",
+          width: "200px",
+          height: "200px",
+          bottom: "0px",
+          left: "-9999px",
+          opacity: 0.01,
+          pointerEvents: "none",
+          zIndex: -1,
+        }}
+      />
+    </MusicContext.Provider>
   );
-
-  const getAudioElement = useCallback(() => audioRef.current, []);
-
-  // Keyboard shortcuts for Music Player
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      const editable = (e.target as HTMLElement)?.isContentEditable;
-      if (tag === "input" || tag === "textarea" || tag === "select" || editable) return;
-      if (!currentSongRef.current) return;
-
-      switch (e.key) {
-        case "ArrowRight":
-          e.preventDefault();
-          seek(progressRef.current + 5);
-          break;
-        case "ArrowLeft":
-          e.preventDefault();
-          seek(progressRef.current - 5);
-          break;
-        case "ArrowUp":
-          e.preventDefault();
-          setVolume(Math.round(Math.min(1, volumeRef.current + 0.1) * 10) / 10);
-          break;
-        case "ArrowDown":
-          e.preventDefault();
-          setVolume(Math.round(Math.max(0, volumeRef.current - 0.1) * 10) / 10);
-          break;
-        case "m":
-        case "M":
-          e.preventDefault();
-          toggleMute();
-          break;
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [seek, setVolume, toggleMute]);
-
-  const value = useMemo(
-    () => ({
-      playlists,
-      currentSong,
-      currentPlaylistId,
-      isPlaying,
-      playbackState,
-      lastPlaybackError,
-      playbackHistory,
-      volume,
-      isMuted,
-      progress,
-      duration,
-      isShuffle,
-      repeatMode,
-      analyserNode,
-      loopAB,
-      setLoopAB,
-      addPlaylist,
-      addPlaylistWithSongs,
-      deletePlaylist,
-      renamePlaylist,
-      reorderPlaylists,
-      reorderSongs,
-      addSongToPlaylist,
-      addLocalSongToPlaylist,
-      removeSongFromPlaylist,
-      updateSong,
-      playSong,
-      retryLastSong,
-      togglePlay,
-      stopMusic,
-      setVolume,
-      toggleMute,
-      seek,
-      nextSong,
-      prevSong,
-      toggleShuffle,
-      toggleRepeat,
-      getAudioElement,
-    }),
-    [
-      playlists,
-      currentSong,
-      currentPlaylistId,
-      isPlaying,
-      playbackState,
-      lastPlaybackError,
-      playbackHistory,
-      volume,
-      isMuted,
-      progress,
-      duration,
-      isShuffle,
-      repeatMode,
-      analyserNode,
-      loopAB,
-      addPlaylist,
-      addPlaylistWithSongs,
-      deletePlaylist,
-      renamePlaylist,
-      reorderPlaylists,
-      reorderSongs,
-      addSongToPlaylist,
-      addLocalSongToPlaylist,
-      removeSongFromPlaylist,
-      updateSong,
-      playSong,
-      retryLastSong,
-      togglePlay,
-      stopMusic,
-      setVolume,
-      toggleMute,
-      seek,
-      nextSong,
-      prevSong,
-      toggleShuffle,
-      toggleRepeat,
-      getAudioElement,
-    ],
-  );
-
-  return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>;
 }
 
 export function useMusicContext() {

@@ -19,8 +19,10 @@ import {
   Palette,
   CheckCircle2,
   XCircle,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Section3DAccent } from "@/components/Section3DAccent";
 
 interface CalEvent {
   id: string;
@@ -122,181 +124,295 @@ function EventModal({
     });
   };
 
+  const durationLabel = (() => {
+    const ms = new Date(end).getTime() - new Date(start).getTime();
+    if (!Number.isFinite(ms) || ms <= 0) return null;
+    const mins = Math.round(ms / 60000);
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (hrs === 0) return `${rem}m`;
+    if (rem === 0) return `${hrs}h`;
+    return `${hrs}h ${rem}m`;
+  })();
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-foreground/20 backdrop-blur-sm"
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="absolute inset-0 bg-slate-950/45 backdrop-blur-md"
         onClick={onClose}
       />
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 10 }}
-        className="relative bg-card border border-border rounded-2xl shadow-xl w-full max-w-md p-5 z-10"
+        initial={{ opacity: 0, scale: 0.9, y: 26, rotateX: -8 }}
+        animate={{ opacity: 1, scale: 1, y: 0, rotateX: 0 }}
+        exit={{ opacity: 0, scale: 0.92, y: 18 }}
+        transition={{ type: "spring", stiffness: 320, damping: 24, mass: 0.85 }}
+        style={{ perspective: "900px" }}
+        className="relative bg-card/95 backdrop-blur-xl border border-border rounded-3xl shadow-2xl w-full max-w-md z-10 overflow-hidden"
       >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold text-foreground">
-            {event ? "Edit Event" : "New Event"}
-          </h3>
-          <button
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        {/* Dynamic color-tinted accent strip */}
+        <motion.div
+          animate={{ backgroundColor: color }}
+          transition={{ duration: 0.25 }}
+          className="h-1.5 w-full"
+        />
 
-        <div className="space-y-3">
-          <Input
-            autoFocus
-            placeholder="Event title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSave()}
-            className="text-sm font-medium"
-          />
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Start</p>
-              <input
-                type="datetime-local"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-                className="w-full text-xs px-2 py-1.5 rounded-lg bg-muted border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">End</p>
-              <input
-                type="datetime-local"
-                value={end}
-                onChange={(e) => setEnd(e.target.value)}
-                className="w-full text-xs px-2 py-1.5 rounded-lg bg-muted border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
-          </div>
-
-          <textarea
-            placeholder="Description (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={2}
-            className="w-full text-xs px-3 py-2 rounded-lg bg-muted border border-border text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
-          />
-
-          {/* Color */}
-          <div>
-            <p className="text-xs text-muted-foreground mb-2">Color</p>
-            <div className="flex gap-1.5 flex-wrap">
-              {EVENT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  className={`w-6 h-6 rounded-full transition-all ${color === c ? "ring-2 ring-offset-2 ring-primary scale-110" : "hover:scale-110"}`}
-                  style={{ backgroundColor: c }}
-                  onClick={() => setColor(c)}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Tags */}
-          <div>
-            <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
-              <Palette className="h-3.5 w-3.5" />
-              Tags
-            </p>
-            <div className="flex flex-wrap gap-1 mb-2">
-              {tags.map((tagId) => {
-                const tag = systemTags.find((t) => t.id === tagId);
-                return tag ? (
-                  <span
-                    key={tagId}
-                    className="flex items-center gap-1 px-2 py-0.5 text-xs rounded-full border transition-colors"
-                    style={{
-                      backgroundColor: tag.color + "20",
-                      borderColor: tag.color + "50",
-                      color: tag.color,
-                    }}
-                  >
-                    {tag.name}
-                    <button
-                      onClick={() =>
-                        setTags((p) => p.filter((x) => x !== tagId))
-                      }
-                      className="hover:opacity-60 transition-opacity"
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </button>
-                  </span>
-                ) : null;
-              })}
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {systemTags
-                .filter((t) => !tags.includes(t.id))
-                .map((tag) => (
-                  <button
-                    key={tag.id}
-                    onClick={() => addTag(tag.id)}
-                    className="text-[10px] px-2 py-1 rounded-full border transition-all"
-                    style={{
-                      backgroundColor: tag.color + "15",
-                      borderColor: tag.color + "40",
-                      color: tag.color,
-                    }}
-                  >
-                    + {tag.name}
-                  </button>
-                ))}
-            </div>
-          </div>
-
-          {/* Recurrence */}
-          <div className="flex items-center gap-2">
-            <Repeat className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <select
-              value={recurrence}
-              onChange={(e) =>
-                setRecurrence(e.target.value as CalEvent["recurrence"])
-              }
-              className="text-xs flex-1 px-2 py-1.5 rounded-lg bg-muted border border-border text-foreground focus:outline-none"
-            >
-              <option value="none">No repeat</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between mt-5">
-          <div>
-            {event && onDelete && (
-              <Button
-                variant="destructive"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => {
-                  onDelete(event.id);
-                  onClose();
-                }}
+        <div className="p-5 sm:p-6">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-3">
+              <motion.div
+                animate={{ backgroundColor: `${color}22`, borderColor: `${color}55` }}
+                transition={{ duration: 0.25 }}
+                className="h-9 w-9 rounded-xl border flex items-center justify-center"
               >
-                Delete
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
+                <Clock className="h-4 w-4" style={{ color }} />
+              </motion.div>
+              <div>
+                <h3 className="text-base font-bold text-foreground font-display leading-tight">
+                  {event ? "Edit Event" : "New Event"}
+                </h3>
+                {durationLabel && (
+                  <p className="text-[11px] text-muted-foreground font-medium">
+                    Duration · {durationLabel}
+                  </p>
+                )}
+              </div>
+            </div>
+            <motion.button
+              whileHover={{ rotate: 90, scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
               onClick={onClose}
+              className="h-8 w-8 rounded-full bg-muted/70 hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
             >
-              Cancel
-            </Button>
-            <Button size="sm" className="h-8 text-xs" onClick={handleSave}>
-              {event ? "Save" : "Create"}
-            </Button>
+              <X className="h-4 w-4" />
+            </motion.button>
+          </div>
+
+          <div className="space-y-4">
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 }}>
+              <Input
+                autoFocus
+                placeholder="Event title (e.g., Rotational Motion Revision)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSave()}
+                className="text-sm font-semibold h-11 rounded-xl bg-muted/50 border-border focus-visible:ring-2"
+              />
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.08 }}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+            >
+              <div className="p-2.5 rounded-xl bg-muted/50 border border-border/80 focus-within:border-primary/50 transition-colors">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  Start
+                </p>
+                <input
+                  type="datetime-local"
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                  className="w-full text-xs font-medium bg-transparent text-foreground focus:outline-none"
+                />
+              </div>
+              <div className="p-2.5 rounded-xl bg-muted/50 border border-border/80 focus-within:border-primary/50 transition-colors">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                  End
+                </p>
+                <input
+                  type="datetime-local"
+                  value={end}
+                  onChange={(e) => setEnd(e.target.value)}
+                  className="w-full text-xs font-medium bg-transparent text-foreground focus:outline-none"
+                />
+              </div>
+            </motion.div>
+
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}>
+              <textarea
+                placeholder="Description or notes (optional)"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+                className="w-full text-xs px-3 py-2.5 rounded-xl bg-muted/50 border border-border text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
+              />
+            </motion.div>
+
+            {/* Full Custom Color & Shade Picker + Quick Swatches */}
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16 }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
+                <Palette className="h-3.5 w-3.5 text-primary" />
+                Event Color & Shade
+              </p>
+              <div className="p-2.5 rounded-xl bg-muted/45 border border-border/80 space-y-2.5">
+                <div className="flex items-center gap-2.5">
+                  <label className="relative h-9 w-12 rounded-lg overflow-hidden border border-border cursor-pointer shrink-0 shadow-sm hover:scale-105 transition-transform">
+                    <input
+                      type="color"
+                      value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : "#0ea5e9"}
+                      onChange={(e) => setColor(e.target.value)}
+                      aria-label="Pick any event color and shade"
+                      className="absolute -inset-2 w-16 h-14 cursor-pointer border-0 p-0 bg-transparent"
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={color}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setColor(val);
+                    }}
+                    placeholder="#0ea5e9"
+                    className="flex-1 h-9 px-2.5 rounded-lg bg-background/80 border border-border text-xs font-mono uppercase text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                  <span
+                    className="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0"
+                    style={{
+                      backgroundColor: `${color}22`,
+                      borderColor: `${color}55`,
+                      color,
+                    }}
+                  >
+                    Preview
+                  </span>
+                </div>
+                <div className="flex gap-1.5 flex-wrap">
+                  {EVENT_COLORS.map((c) => (
+                    <motion.button
+                      key={c}
+                      type="button"
+                      whileHover={{ scale: 1.18 }}
+                      whileTap={{ scale: 0.9 }}
+                      className={`w-5 h-5 rounded-full transition-shadow ${color.toLowerCase() === c.toLowerCase() ? "ring-2 ring-offset-2 ring-primary" : ""}`}
+                      style={{ backgroundColor: c }}
+                      onClick={() => setColor(c)}
+                      title={c}
+                    />
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Tags */}
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
+                <Tag className="h-3.5 w-3.5 text-primary" />
+                Tags
+              </p>
+              {tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {tags.map((tagId) => {
+                    const tag = systemTags.find((t) => t.id === tagId);
+                    return tag ? (
+                      <motion.span
+                        layout
+                        key={tagId}
+                        className="flex items-center gap-1 px-2.5 py-0.5 text-xs rounded-full border font-medium"
+                        style={{
+                          backgroundColor: tag.color + "20",
+                          borderColor: tag.color + "50",
+                          color: tag.color,
+                        }}
+                      >
+                        {tag.name}
+                        <button
+                          onClick={() =>
+                            setTags((p) => p.filter((x) => x !== tagId))
+                          }
+                          className="hover:opacity-60 transition-opacity"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </motion.span>
+                    ) : null;
+                  })}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {systemTags
+                  .filter((t) => !tags.includes(t.id))
+                  .map((tag) => (
+                    <motion.button
+                      key={tag.id}
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => addTag(tag.id)}
+                      className="text-[10px] font-semibold px-2.5 py-1 rounded-full border transition-all"
+                      style={{
+                        backgroundColor: tag.color + "15",
+                        borderColor: tag.color + "40",
+                        color: tag.color,
+                      }}
+                    >
+                      + {tag.name}
+                    </motion.button>
+                  ))}
+              </div>
+            </motion.div>
+
+            {/* Recurrence */}
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.24 }}
+              className="flex items-center gap-2.5 p-2 rounded-xl bg-muted/45 border border-border/80"
+            >
+              <Repeat className="h-3.5 w-3.5 text-primary shrink-0 ml-1" />
+              <select
+                value={recurrence}
+                onChange={(e) =>
+                  setRecurrence(e.target.value as CalEvent["recurrence"])
+                }
+                className="text-xs font-medium flex-1 bg-transparent text-foreground focus:outline-none py-1"
+              >
+                <option value="none">No repeat</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </motion.div>
+          </div>
+
+          <div className="flex items-center justify-between mt-6 pt-4 border-t border-border/60">
+            <div>
+              {event && onDelete && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="h-9 rounded-xl text-xs"
+                  onClick={() => {
+                    onDelete(event.id);
+                    onClose();
+                  }}
+                >
+                  Delete
+                </Button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-xl text-xs px-4"
+                onClick={onClose}
+              >
+                Cancel
+              </Button>
+              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }}>
+                <Button
+                  size="sm"
+                  className="h-9 rounded-xl text-xs px-5 font-bold shadow-md"
+                  style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(color) ? color : undefined }}
+                  onClick={handleSave}
+                >
+                  {event ? "Save Changes" : "Create Event"}
+                </Button>
+              </motion.div>
+            </div>
           </div>
         </div>
       </motion.div>
@@ -726,9 +842,17 @@ function WeekView({
                     });
                     setDraggingId(null);
                   }}
-                  onClick={() => {
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const clickYInDay = h * CELL_H + (e.clientY - rect.top);
+                    const nowLineY = nowHour * CELL_H;
                     const d = new Date(day);
-                    d.setHours(h, 0, 0, 0);
+                    if (isToday(day) && Math.abs(clickYInDay - nowLineY) <= 24) {
+                      const live = new Date();
+                      d.setHours(live.getHours(), live.getMinutes(), 0, 0);
+                    } else {
+                      d.setHours(h, 0, 0, 0);
+                    }
                     onSlotClick(d);
                   }}
                 />
@@ -862,14 +986,25 @@ function WeekView({
                 );
               })}
 
-              {/* Current time indicator */}
+              {/* Current time indicator (click near/on the red line to start at exact current time) */}
               {isToday(day) && (
                 <div
-                  className="absolute left-0 right-0 z-20 flex items-center pointer-events-none"
+                  className="absolute left-0 right-0 z-20 flex items-center cursor-pointer group/now py-1.5 -translate-y-1.5"
                   style={{ top: nowHour * CELL_H }}
+                  title="Click to create event starting now"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const live = new Date();
+                    const d = new Date(day);
+                    d.setHours(live.getHours(), live.getMinutes(), 0, 0);
+                    onSlotClick(d);
+                  }}
                 >
-                  <div className="w-2 h-2 rounded-full bg-red-500 -ml-1 shrink-0" />
-                  <div className="flex-1 h-px bg-red-500" />
+                  <div className="w-2.5 h-2.5 rounded-full bg-red-500 -ml-1.5 shrink-0 shadow-[0_0_8px_rgba(239,68,68,0.8)]" />
+                  <div className="flex-1 h-[2px] bg-red-500" />
+                  <span className="opacity-0 group-hover/now:opacity-100 transition-opacity mr-1 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[9px] font-bold shadow">
+                    + Now
+                  </span>
                 </div>
               )}
             </div>
@@ -1217,9 +1352,12 @@ export default function CalendarPage() {
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <h2 className="text-sm font-semibold text-foreground flex-1 truncate">
-            {headerTitle}
-          </h2>
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <Section3DAccent variant="calendar" size={32} className="hidden sm:block" />
+            <h2 className="text-sm font-semibold text-foreground truncate">
+              {headerTitle}
+            </h2>
+          </div>
 
           {/* Search */}
           <div className="flex items-center gap-1 shrink-0">

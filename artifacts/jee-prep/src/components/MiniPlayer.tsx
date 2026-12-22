@@ -191,75 +191,53 @@ export function MiniPlayer() {
   const barFillClass = isDark ? "bg-primary" : "bg-primary";
 
   return (
-    <motion.div
-      initial={{ y: 100, opacity: 0 }}
-      animate={{
-        y: 0,
-        opacity: 1,
-        height: isMinimized ? 12 : 80,
-        width: isMinimized ? 240 : "100%",
-        borderRadius: isMinimized ? 9999 : 0,
-        bottom: isMinimized ? 16 : 0,
-        x: isMinimized ? "-50%" : "0%",
-        left: isMinimized ? "50%" : "0%",
-        right: isMinimized ? "auto" : "0%",
-        paddingLeft: isMinimized ? 12 : 24,
-        paddingRight: isMinimized ? 12 : 24,
-        boxShadow: isMinimized ? "0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3)" : "none",
-        borderWidth: isMinimized ? 1 : 0,
-      }}
-      exit={{ y: 100, opacity: 0 }}
-      transition={{ type: "spring", damping: 25, stiffness: 220 }}
-      className={`fixed ${bgClass} backdrop-blur-xl ${isMinimized ? "border-border" : "border-t"} flex items-center z-50 transition-colors duration-300`}
-      onMouseMove={e => {
-        if (isMinimized) return;
-        if (isDraggingVolume && volumeBarRef.current) {
-          const rect = volumeBarRef.current.getBoundingClientRect();
-          if (e.clientX >= rect.left - 10 && e.clientX <= rect.right + 10) {
-            const v = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            setVolume(v);
-          }
-        }
-        if (isDraggingSeek && seekBarRef.current && canSeek) {
-          const rect = seekBarRef.current.getBoundingClientRect();
-          const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-          seek(fraction * duration);
-        }
-      }}
-      onMouseUp={() => { setIsDraggingVolume(false); setIsDraggingSeek(false); }}
-      onMouseLeave={() => { setIsDraggingVolume(false); setIsDraggingSeek(false); }}
-    >
-      <AnimatePresence mode="wait">
-        {isMinimized ? (
-          <motion.div
-            key="minimized"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="w-full h-full flex items-center justify-center cursor-pointer group relative"
-            onClick={() => setIsMinimized(false)}
-            title="Expand audio player"
-          >
-            {/* Progress bar track */}
-            <div className={`w-full h-1.5 rounded-full relative overflow-hidden ${barBgClass}`}>
-              <div className={`h-full ${barFillClass} rounded-full`} style={{ width: `${pct}%` }} />
-            </div>
-            
-            {/* Hover Tooltip */}
-            <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded bg-black/85 text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-md border border-white/10">
-              Expand audio player
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="maximized"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="w-full h-full flex items-center justify-between gap-4"
-          >
+    <AnimatePresence mode="wait" initial={false}>
+      {isMinimized ? (
+        <motion.div
+          key="minimized-pill"
+          initial={{ y: 24, opacity: 0, scale: 0.9 }}
+          animate={{ y: 0, opacity: 1, scale: 1 }}
+          exit={{ y: 18, opacity: 0, scale: 0.92 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 h-9 px-3 w-[236px] rounded-full ${bgClass} backdrop-blur-xl border border-border shadow-xl flex items-center gap-2.5 z-50 cursor-pointer group hover:scale-[1.03] active:scale-[0.98] transition-colors`}
+          onClick={() => setIsMinimized(false)}
+          title="Expand audio player"
+        >
+          <span className="h-2 w-2 rounded-full bg-primary shrink-0" style={{ opacity: isPlaying ? 1 : 0.45 }} />
+          <div className={`flex-1 h-1.5 rounded-full relative overflow-hidden ${barBgClass}`}>
+            <div className={`h-full ${barFillClass} rounded-full transition-[width] duration-150`} style={{ width: `${pct}%` }} />
+          </div>
+          <span className={`text-[10px] font-semibold tabular-nums shrink-0 ${mutedTextClass}`}>{fmt(progress)}</span>
+          <div className="absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-black/85 text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-md border border-white/10">
+            Expand player
+          </div>
+        </motion.div>
+      ) : (
+        <motion.div
+          key="maximized-bar"
+          initial={{ y: 36, opacity: 0, scale: 0.985 }}
+          animate={{ y: 0, opacity: 1, scale: 1 }}
+          exit={{ y: 28, opacity: 0, scale: 0.985 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className={`fixed bottom-0 left-0 right-0 h-20 px-4 sm:px-6 ${bgClass} backdrop-blur-xl border-t flex items-center z-50 transition-colors duration-300 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]`}
+          onMouseMove={e => {
+            if (isDraggingVolume && volumeBarRef.current) {
+              const rect = volumeBarRef.current.getBoundingClientRect();
+              if (e.clientX >= rect.left - 10 && e.clientX <= rect.right + 10) {
+                const v = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                setVolume(v);
+              }
+            }
+            if (isDraggingSeek && seekBarRef.current && canSeek) {
+              const rect = seekBarRef.current.getBoundingClientRect();
+              const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              seek(fraction * duration);
+            }
+          }}
+          onMouseUp={() => { setIsDraggingVolume(false); setIsDraggingSeek(false); }}
+          onMouseLeave={() => { setIsDraggingVolume(false); setIsDraggingSeek(false); }}
+        >
+          <div className="w-full h-full flex items-center justify-between gap-4">
             {/* Song info */}
             <div className="flex items-center gap-3 w-1/4 min-w-0">
               <div className="w-10 h-10 rounded bg-gradient-to-br from-primary to-purple-600 flex-shrink-0 overflow-hidden flex items-center justify-center shadow-md">
@@ -400,9 +378,9 @@ export function MiniPlayer() {
                 <X className="h-4 w-4" />
               </Button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

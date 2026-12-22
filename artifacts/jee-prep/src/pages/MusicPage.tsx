@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence, Reorder, useDragControls } from "framer-motion";
 import { useMusicContext, Song } from "@/context/MusicContext";
 import { useAppContext } from "@/context/AppContext";
+import { MusicSpectrum3D } from "@/components/MusicSpectrum3D";
 import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
 
 import { Button } from "@/components/ui/button";
@@ -9,19 +10,68 @@ import { Input } from "@/components/ui/input";
 import {
   Music, Plus, Play, Pause, Trash2, Upload, Link2, X,
   Library, ChevronRight, Pencil, Check, Clock, Youtube, Loader2, Radio, Search, MoreVertical,
+  ImagePlus, Shuffle,
 } from "lucide-react";
 
 // Removed global visibilitychange spoofing — it broke timers/autosave across the entire app
 
-const GRADIENTS = [
-  ["from-purple-800","to-indigo-900"],
-  ["from-blue-800","to-cyan-900"],
-  ["from-green-800","to-emerald-900"],
-  ["from-rose-800","to-pink-900"],
-  ["from-orange-800","to-amber-900"],
-  ["from-teal-800","to-cyan-900"],
+// VIBGYOR sequence with a light / faded / soft-dark balanced mix (never harsh dark)
+const GRADIENTS: Array<[string, string, boolean]> = [
+  ["from-violet-400",  "to-violet-600", false], // V — Violet (soft-dark mix)
+  ["from-indigo-400",  "to-indigo-600", false], // I — Indigo (faded-mid)
+  ["from-sky-300",     "to-blue-500",   true],  // B — Blue (light sky)
+  ["from-emerald-300", "to-green-500",  true],  // G — Green (light faded)
+  ["from-yellow-200",  "to-amber-400",  true],  // Y — Yellow (light)
+  ["from-orange-300",  "to-orange-500", true],  // O — Orange (light-mid)
+  ["from-rose-400",    "to-red-600",    false], // R — Red (soft-dark mix)
 ];
-function getGrad(name: string) { return GRADIENTS[name.charCodeAt(0) % GRADIENTS.length]; }
+function getGrad(key: string | number): [string, string, boolean] {
+  if (typeof key === "number") {
+    return GRADIENTS[((key % GRADIENTS.length) + GRADIENTS.length) % GRADIENTS.length];
+  }
+  return GRADIENTS[key.charCodeAt(0) % GRADIENTS.length];
+}
+
+function getSongThumb(song: Song): string | null {
+  if (song.coverUrl) return song.coverUrl;
+  const ytId = song.youtubeId || (song.url ? extractYouTubeId(song.url) : null);
+  return ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : null;
+}
+
+function getPlaylistCover(playlist: { songs: Song[]; coverUrl?: string } | undefined): string | null {
+  if (!playlist) return null;
+  if (playlist.coverUrl) return playlist.coverUrl;
+  for (const s of playlist.songs) {
+    const t = getSongThumb(s);
+    if (t) return t;
+  }
+  return null;
+}
+
+function resizeImageToDataUrl(file: File, maxSize = 360): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image"));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) { resolve(String(reader.result)); return; }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function formatTime(s: number) {
   if (!isFinite(s) || s <= 0) return "—";
@@ -1385,12 +1435,13 @@ function SongListItem({
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function MusicPage() {
-  const musicCtx = useMusicContext() as any;
   const {
-    playlists, currentSong, currentPlaylistId, isPlaying, duration, volume, progress,
-    addPlaylist, deletePlaylist, renamePlaylist, removeSongFromPlaylist, playSong,
-    nextSong,
-  } = musicCtx;
+    playlists, currentSong, currentPlaylistId, isPlaying, duration, volume, isMuted, progress,
+    addPlaylist, deletePlaylist, renamePlaylist, updatePlaylistCover,
+    updatePlaylistColor, updatePlaylistDescription, removeSongFromPlaylist, playSong,
+    nextSong, reorderPlaylists, reorderSongs, analyserNode, hasLiveAnalyser,
+  } = useMusicContext();
+  const coverInputRef = useRef<HTMLInputElement>(null);
   const { theme } = useAppContext();
 
   const [selId, setSelId] = useState(playlists[0]?.id || "default");
@@ -1401,6 +1452,8 @@ export default function MusicPage() {
   const [showNew, setShowNew] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [descDraft, setDescDraft] = useState("");
   const [filterTab, setFilterTab] = useState<"all" | "playlists">("all");
   const [showMobileSidebar, setShowMobileSidebar] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
@@ -1460,7 +1513,22 @@ export default function MusicPage() {
   const accentHover = "#1ed760";
 
   const sel = localPlaylists.find((p: any) => p.id === selId) || localPlaylists[0];
-  const [g0, g1] = sel ? getGrad(sel.name) : getGrad("default");
+  const selIdx = Math.max(0, playlists.findIndex((p: any) => p.id === selId));
+  const activeColorIdx = typeof sel?.colorIndex === "number" ? sel.colorIndex : selIdx;
+  const [g0, g1, isLightGrad] = sel ? getGrad(activeColorIdx) : getGrad(0);
+
+  useEffect(() => {
+    setEditingDesc(false);
+    setDescDraft(sel?.description || "");
+  }, [sel?.id, sel?.description]);
+
+  const saveDescription = () => {
+    if (sel) {
+      const trimmed = descDraft.trim();
+      updatePlaylistDescription(sel.id, trimmed || undefined);
+    }
+    setEditingDesc(false);
+  };
 
   const createPlaylist = () => {
     if (!newName.trim()) return;
@@ -1540,10 +1608,11 @@ export default function MusicPage() {
 
           <Reorder.Group as="div" axis="y" values={localPlaylists} onReorder={(newPlaylists) => {
             setLocalPlaylists(newPlaylists);
-            musicCtx.reorderPlaylists?.(newPlaylists);
+            reorderPlaylists(newPlaylists);
           }} className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
-            {localPlaylists.map((p: any) => {
-              const [pg0, pg1] = getGrad(p.name);
+            {localPlaylists.map((p: any, pIdx: number) => {
+              const [pg0, pg1] = getGrad(typeof p.colorIndex === "number" ? p.colorIndex : pIdx);
+              const pCover = getPlaylistCover(p);
               const isActive = p.id === selId;
               const isPlayingThis = currentPlaylistId === p.id && isPlaying;
               return (
@@ -1554,8 +1623,12 @@ export default function MusicPage() {
                     ${isActive ? "bg-muted" : (activeItemId === p.id ? "bg-muted/70" : "hover:bg-muted/50")}`}
                   onClick={() => { setSelId(p.id); setActiveItemId(p.id); setShowMobileSidebar(false); }}
                 >
-                  <div className={`w-10 h-10 rounded flex-shrink-0 flex items-center justify-center bg-gradient-to-br ${pg0} ${pg1}`}>
-                    <Music className="h-4 w-4 text-white/60" />
+                  <div className={`w-10 h-10 rounded flex-shrink-0 flex items-center justify-center bg-gradient-to-br ${pg0} ${pg1} overflow-hidden`}>
+                    {pCover ? (
+                      <img src={pCover} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    ) : (
+                      <Music className="h-4 w-4 text-white/60" />
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     {editId === p.id ? (
@@ -1624,7 +1697,7 @@ export default function MusicPage() {
 
               <Reorder.Group as="div" axis="y" values={sel.songs} onReorder={(newSongs) => {
                 setLocalPlaylists((prev: any[]) => prev.map(p => p.id === selId ? { ...p, songs: newSongs } : p));
-                musicCtx.reorderSongs?.(selId, newSongs);
+                reorderSongs(selId, newSongs);
               }} className="space-y-1">
               {sel.songs.map((song: any, idx: number) => {
                 const isActive = currentSong?.id === song.id;
@@ -1680,19 +1753,157 @@ export default function MusicPage() {
       </AnimatePresence>
       {SidebarContent}
       <div className="flex-1 flex flex-col overflow-hidden rounded-none sm:rounded-lg bg-card m-0 sm:m-2 sm:ml-0">
-        <div className={`bg-gradient-to-b ${g0} ${g1} px-3 sm:px-4 md:px-6 pt-14 sm:pt-8 md:pt-14 pb-2 sm:pb-3 md:pb-5 flex-shrink-0 relative`}>
+        <div className={`bg-gradient-to-b ${g0} ${g1} px-3 sm:px-4 md:px-6 pt-12 sm:pt-5 md:pt-6 pb-12 sm:pb-14 flex-shrink-0 relative overflow-hidden`}>
+          {/* Full-width responsive equalizer anchored to the bottom of the playlist header */}
+          <MusicSpectrum3D
+            isPlaying={isPlaying}
+            analyserNode={analyserNode}
+            hasLiveAnalyser={hasLiveAnalyser}
+            volume={volume}
+            isMuted={isMuted}
+            backgroundHint={`${g0} ${g1}`}
+            trackMeta={currentSong}
+            progress={progress}
+            duration={duration}
+            className="absolute left-0 right-0 bottom-0 h-20 sm:h-28 md:h-32 opacity-100 pointer-events-none z-0"
+          />
           <button onClick={() => setShowMobileSidebar(true)} className="md:hidden absolute top-4 left-4 z-10 px-3 py-1.5 bg-black/20 rounded-full text-white/90 hover:text-white hover:bg-black/40 backdrop-blur-md flex items-center gap-1.5 text-xs font-medium transition-colors">
             <Library className="h-3.5 w-3.5" /> Library
           </button>
-          <div className="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-5">
-            <div className={`w-32 h-32 sm:w-40 sm:h-40 md:w-44 md:h-44 bg-gradient-to-br ${g0} ${g1} shadow-2xl rounded-sm flex items-center justify-center flex-shrink-0`}>
-              <Music className="h-12 sm:h-16 md:h-20 w-12 sm:w-16 md:w-20 text-white/20" />
-            </div>
-            <div className="min-w-0 pb-0 sm:pb-1">
-              <p className="text-[9px] sm:text-[10px] md:text-[11px] font-bold text-white uppercase tracking-widest mb-1 sm:mb-2">Playlist</p>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-white leading-none mb-2 sm:mb-4 truncate">{sel?.name || "Library"}</h1>
-              <p className="text-xs sm:text-sm text-white/70">
-                <span className="font-bold text-white">OM</span> · {sel?.songs.length || 0} songs
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-5">
+            {(() => {
+              const activeCover = getPlaylistCover(sel);
+              const thumbs = (sel?.songs || []).map(getSongThumb).filter((u): u is string => Boolean(u));
+              const pickRandomThumb = () => {
+                if (!sel || thumbs.length === 0) return;
+                const candidates = thumbs.length > 1 ? thumbs.filter((t) => t !== activeCover) : thumbs;
+                const chosen = candidates[Math.floor(Math.random() * candidates.length)] || thumbs[0];
+                updatePlaylistCover(sel.id, chosen);
+              };
+              const onCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file || !sel) return;
+                try {
+                  const dataUrl = await resizeImageToDataUrl(file);
+                  updatePlaylistCover(sel.id, dataUrl);
+                } catch {}
+              };
+              return (
+                <div className={`group/cover relative w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 bg-gradient-to-br ${g0} ${g1} shadow-xl rounded-xl border ${isLightGrad ? "border-black/10" : "border-white/15"} flex items-center justify-center flex-shrink-0 overflow-hidden`}>
+                  {activeCover ? (
+                    <img
+                      src={activeCover}
+                      alt={sel?.name || "Playlist cover"}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Music className={`h-12 sm:h-16 md:h-20 w-12 sm:w-16 md:w-20 ${isLightGrad ? "text-slate-900/25" : "text-white/25"}`} />
+                  )}
+
+                  {/* Cover action overlay: Upload image, Random song thumb, Clear */}
+                  <input
+                    ref={coverInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={onCoverFile}
+                  />
+                  {sel && (
+                    <div className="absolute inset-0 bg-black/45 opacity-0 group-hover/cover:opacity-100 focus-within:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2">
+                      <button
+                        type="button"
+                        onClick={() => coverInputRef.current?.click()}
+                        className="w-full max-w-[132px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-900 text-[11px] font-bold shadow transition-transform active:scale-95"
+                        title="Choose custom cover image"
+                      >
+                        <ImagePlus className="h-3.5 w-3.5" />
+                        <span>Image</span>
+                      </button>
+                      {thumbs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={pickRandomThumb}
+                          className="w-full max-w-[132px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[11px] font-bold border border-white/25 shadow transition-transform active:scale-95"
+                          title="Pick random thumbnail from playlist tracks"
+                        >
+                          <Shuffle className="h-3.5 w-3.5" />
+                          <span>Random</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {sel?.coverUrl && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updatePlaylistCover(sel.id, undefined);
+                      }}
+                      className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center opacity-0 group-hover/cover:opacity-100 transition-opacity"
+                      title="Reset to auto thumbnail"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+            <div className="min-w-0 pb-0 sm:pb-1 flex-1">
+              <p className={`text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-widest mb-1 sm:mb-2 ${isLightGrad ? "text-slate-900/80" : "text-white/90"}`}>Playlist</p>
+              <h1 className={`text-2xl sm:text-3xl md:text-4xl font-black leading-none mb-2 truncate ${isLightGrad ? "text-slate-950" : "text-white"}`}>{sel?.name || "Library"}</h1>
+
+              {/* Inline editable playlist description */}
+              {sel && editingDesc ? (
+                <input
+                  autoFocus
+                  type="text"
+                  value={descDraft}
+                  onChange={(e) => setDescDraft(e.target.value)}
+                  onBlur={saveDescription}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveDescription();
+                    if (e.key === "Escape") {
+                      setDescDraft(sel.description || "");
+                      setEditingDesc(false);
+                    }
+                  }}
+                  maxLength={140}
+                  placeholder="Write a playlist description…"
+                  className={`w-full max-w-md mb-1.5 px-2 py-0.5 rounded-md text-xs sm:text-sm outline-none border backdrop-blur-sm ${
+                    isLightGrad
+                      ? "bg-white/65 border-slate-900/20 text-slate-900 placeholder:text-slate-700/60"
+                      : "bg-black/25 border-white/25 text-white placeholder:text-white/60"
+                  }`}
+                />
+              ) : (
+                sel && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDescDraft(sel.description || "");
+                      setEditingDesc(true);
+                    }}
+                    className={`group/desc mb-1.5 max-w-md inline-flex items-center gap-1.5 text-left text-xs sm:text-sm transition-opacity ${
+                      sel.description
+                        ? isLightGrad
+                          ? "text-slate-900/85 hover:text-slate-950"
+                          : "text-white/90 hover:text-white"
+                        : isLightGrad
+                          ? "text-slate-900/55 hover:text-slate-900/90"
+                          : "text-white/55 hover:text-white/90"
+                    }`}
+                    title="Click to edit playlist description"
+                  >
+                    <span className="truncate">{sel.description || "Add a description…"}</span>
+                    <Pencil className="h-3 w-3 shrink-0 opacity-0 group-hover/desc:opacity-80 transition-opacity" />
+                  </button>
+                )
+              )}
+
+              <p className={`text-xs sm:text-sm ${isLightGrad ? "text-slate-900/75" : "text-white/80"}`}>
+                <span className={`font-bold ${isLightGrad ? "text-slate-950" : "text-white"}`}>OM</span> · {sel?.songs.length || 0} songs
               </p>
             </div>
           </div>
@@ -1714,31 +1925,28 @@ export default function MusicPage() {
             <Search className="h-3.5 sm:h-4 w-3.5 sm:w-4" />
             <span className="hidden sm:inline">Search</span>
           </button>
-        </div>
-        {musicCtx.lastPlaybackError && currentSong && (
-          <div className="mx-3 sm:mx-4 md:mx-6 mb-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-foreground/90">
-              {musicCtx.lastPlaybackError.message}
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              {currentSong.youtubeId && (
-                <a
-                  href={`#/video`}
-                  className="px-2.5 py-1 rounded-lg bg-primary text-primary-foreground font-semibold hover:opacity-90 transition-opacity"
-                >
-                  Open Video Player
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => musicCtx.retryLastSong?.()}
-                className="px-2.5 py-1 rounded-lg border border-border bg-background/80 hover:bg-background font-semibold transition-colors"
-              >
-                Retry
-              </button>
+
+          {/* VIBGYOR playlist background color picker */}
+          {sel && (
+            <div className="ml-auto flex items-center gap-1.5 bg-muted/60 border border-border/70 rounded-full px-2 py-1" title="Playlist background color (VIBGYOR)">
+              {GRADIENTS.map(([sw0, sw1], idx) => {
+                const isSelected = (activeColorIdx % GRADIENTS.length + GRADIENTS.length) % GRADIENTS.length === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => updatePlaylistColor(sel.id, idx)}
+                    aria-label={`Set playlist color ${["Violet", "Indigo", "Blue", "Green", "Yellow", "Orange", "Red"][idx]}`}
+                    title={["Violet", "Indigo", "Blue", "Green", "Yellow", "Orange", "Red"][idx]}
+                    className={`w-4 h-4 rounded-full bg-gradient-to-br ${sw0} ${sw1} transition-transform ${
+                      isSelected ? "scale-125 ring-2 ring-foreground/80 ring-offset-1 ring-offset-card" : "opacity-75 hover:opacity-100 hover:scale-110"
+                    }`}
+                  />
+                );
+              })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
         {SongTableContent}
       </div>
     </motion.div>

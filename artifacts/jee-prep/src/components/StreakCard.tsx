@@ -42,7 +42,7 @@ function FireIcon({
 }
 
 // ── Week grid ─────────────────────────────────────────────────────────────────
-function WeekGrid() {
+function WeekGrid({ compact = false }: { compact?: boolean }) {
   const { streakData, todaySession } = useStreakContext();
   const today = new Date();
   const todayStr = today.toISOString().slice(0, 10);
@@ -60,7 +60,7 @@ function WeekGrid() {
   });
 
   return (
-    <div className="flex gap-1.5 justify-between mt-4">
+    <div className={`flex gap-1.5 justify-between ${compact ? "mt-0" : "mt-4"}`}>
       {labels.map((lbl, i) => {
         const dateStr = weekDates[i];
         const record = streakData.records.find(r => r.date === dateStr);
@@ -72,14 +72,14 @@ function WeekGrid() {
         return (
           <div key={i} className="flex flex-col items-center gap-1 flex-1">
             <span
-              className={`text-[9px] font-bold uppercase tracking-wider ${
+              className={`${compact ? "text-[8px]" : "text-[9px]"} font-bold uppercase tracking-wider ${
                 isToday ? "text-orange-500" : "text-muted-foreground"
               }`}
             >
               {lbl}
             </span>
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all
+              className={`${compact ? "w-6 h-6 border" : "w-8 h-8 border-2"} rounded-full flex items-center justify-center transition-all
                 ${
                   isEarned
                     ? "border-orange-400 bg-gradient-to-br from-orange-100 to-amber-100 dark:from-orange-950/50 dark:to-amber-950/50 shadow-md shadow-orange-200 dark:shadow-orange-900/30"
@@ -95,13 +95,13 @@ function WeekGrid() {
               {isEarned ? (
                 isToday ? (
                   <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 1.6, repeat: Infinity, delay: i * 0.12 }}>
-                    <Flame className="h-4 w-4" style={{ color: "#f97316", filter: "drop-shadow(0 0 4px rgba(249,115,22,0.6))" }} />
+                    <Flame className={compact ? "h-3 w-3" : "h-4 w-4"} style={{ color: "#f97316", filter: "drop-shadow(0 0 4px rgba(249,115,22,0.6))" }} />
                   </motion.div>
                 ) : (
-                  <Flame className="h-4 w-4" style={{ color: "#f97316" }} />
+                  <Flame className={compact ? "h-3 w-3" : "h-4 w-4"} style={{ color: "#f97316" }} />
                 )
               ) : isExtended ? (
-                <Zap className="h-3.5 w-3.5 text-blue-400" />
+                <Zap className={compact ? "h-3 w-3 text-blue-400" : "h-3.5 w-3.5 text-blue-400"} />
               ) : isToday ? (
                 <motion.div
                   className="w-2 h-2 rounded-full bg-primary"
@@ -346,76 +346,78 @@ export function StreakCard() {
 
   return (
     <>
-      <Card className={`p-4 border-border relative overflow-hidden transition-all ${todayDone ? "bg-gradient-to-br from-orange-50/60 to-amber-50/40 dark:from-orange-950/20 dark:to-amber-950/10" : "bg-card"}`}>
-        {/* Subtle fire glow */}
-        {todayDone && (
-          <motion.div
-            className="absolute inset-0 rounded-xl pointer-events-none"
-            animate={{ opacity: [0.4, 0.7, 0.4] }}
-            transition={{ duration: 2.5, repeat: Infinity }}
-            style={{
-              background:
-                "radial-gradient(ellipse at 20% 50%, rgba(249,115,22,0.08) 0%, transparent 70%)",
-            }}
-          />
-        )}
+      <Card className={`relative flex h-full flex-col justify-between gap-3 overflow-hidden rounded-2xl border p-4 sm:p-5 shadow-sm transition-colors ${todayDone ? "border-orange-300/70 bg-gradient-to-br from-orange-50/80 via-amber-50/50 to-card dark:border-orange-800/50 dark:from-orange-950/30 dark:via-amber-950/15 dark:to-card" : "border-border bg-gradient-to-br from-card via-card to-muted/50"}`}>
+        <div
+          aria-hidden="true"
+          className={`absolute -right-8 -top-10 h-28 w-28 rounded-full blur-2xl ${todayDone ? "bg-orange-400/20" : "bg-primary/10"}`}
+        />
 
-        <div className="flex items-center gap-3 relative">
-          {/* Clickable fire icon button */}
-          <button
-            onClick={() => setShowModal(true)}
-            className={`relative flex-shrink-0 h-12 w-12 rounded-full flex items-center justify-center border transition-all hover:scale-105 active:scale-95
-              ${todayDone
-                ? "bg-orange-500/15 border-orange-400/50 shadow-lg shadow-orange-500/20"
-                : "bg-muted border-border hover:border-primary/40"
+        <div className="relative flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition-transform hover:scale-105 active:scale-95 ${
+                todayDone
+                  ? "border-orange-400/40 bg-orange-500/10 shadow-md shadow-orange-500/10"
+                  : "border-border bg-background/70 hover:border-primary/40"
               }`}
-            title="View streak details"
-          >
-            <FireIcon active={todayDone} size="md" />
-            {streakData.currentStreak > 0 && (
-              <div className="absolute -top-1 -right-1 h-5 min-w-5 rounded-full bg-orange-500 flex items-center justify-center">
-                <span className="text-[9px] font-bold text-white px-1">
-                  {streakData.currentStreak}
+              title="View streak details"
+              aria-label={`View ${streakData.currentStreak} day prep streak details`}
+            >
+              <FireIcon active={todayDone} size="md" />
+            </button>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                Prep Streak
+              </p>
+              <p className="mt-0.5 text-2xl font-bold leading-tight tabular-nums text-foreground">
+                {streakData.currentStreak}{" "}
+                <span className="text-sm font-semibold text-muted-foreground">
+                  {streakData.currentStreak === 1 ? "day" : "days"}
                 </span>
-              </div>
-            )}
-          </button>
-
-          <div className="flex-1 min-w-0">
-            <p className="text-sm text-muted-foreground font-medium">Prep Streak</p>
-            <p className="text-2xl font-bold text-foreground tabular-nums leading-tight">
-              {streakData.currentStreak}{" "}
-              <span className="text-base font-semibold text-muted-foreground">
-                {streakData.currentStreak === 1 ? "Day" : "Days"}
-              </span>
-            </p>
-
-            {/* Progress bar */}
-            <div className="mt-1.5">
-              <div className="flex items-center justify-between mb-0.5">
-                <span className="text-[10px] text-muted-foreground">
-                  {todayDone
-                    ? "✓ Streak earned today!"
-                    : `${todayMins}m ${todaySecs.toString().padStart(2, "0")}s / 10m`}
-                </span>
-                <span className="text-[10px] font-semibold text-muted-foreground">
-                  {todayProgress}%
-                </span>
-              </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <motion.div
-                  className={`h-full rounded-full ${
-                    todayDone
-                      ? "bg-gradient-to-r from-orange-400 via-amber-400 to-yellow-400"
-                      : "bg-primary"
-                  }`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${todayProgress}%` }}
-                  transition={{ duration: 0.6, ease: "easeOut" }}
-                />
-              </div>
+              </p>
             </div>
           </div>
+          <span className={`shrink-0 rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${
+            todayDone
+              ? "border-orange-400/30 bg-orange-500/10 text-orange-600 dark:text-orange-300"
+              : "border-primary/20 bg-primary/5 text-muted-foreground"
+          }`}>
+            {todayDone ? "Earned" : "Today"}
+          </span>
+        </div>
+
+        <div className="relative space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-[10px] font-medium text-muted-foreground">
+              {todayDone
+                ? "Daily study goal complete"
+                : `${todayMins}m ${todaySecs.toString().padStart(2, "0")}s of 10 min`}
+            </span>
+            <span className="text-[10px] font-bold tabular-nums text-foreground">
+              {todayProgress}%
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Today's prep streak progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={todayProgress}
+            className="h-2 overflow-hidden rounded-full bg-muted/80"
+          >
+            <motion.div
+              className="h-full rounded-full bg-gradient-to-r from-orange-400 via-amber-400 to-yellow-400"
+              initial={{ width: 0 }}
+              animate={{ width: `${todayProgress}%` }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+            />
+          </div>
+        </div>
+
+        <div className="relative border-t border-border/60 pt-2.5">
+          <WeekGrid compact />
         </div>
       </Card>
 

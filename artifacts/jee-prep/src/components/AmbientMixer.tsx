@@ -55,7 +55,7 @@ export function AmbientMixer() {
   const [isSearchingOnline, setIsSearchingOnline] = useState(false);
   const [onlineError, setOnlineError] = useState("");
   const [resolvingId, setResolvingId] = useState<string | null>(null);
-  const [onlineSource, setOnlineSource] = useState<"mixkit" | "archive">("mixkit");
+  const [onlineSource] = useState<"mixkit" | "archive">("archive");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -227,83 +227,92 @@ export function AmbientMixer() {
     setOnlineResults([]);
 
     try {
-      if (onlineSource === "archive") {
-        const q = encodeURIComponent(searchQuery);
-        const res = await fetch(`https://archive.org/advancedsearch.php?q=mediatype:audio+AND+title:(${q})&fl[]=identifier,title,creator&sort[]=downloads+desc&rows=50&output=json`);
-        if (!res.ok) throw new Error("Failed to fetch from Internet Archive");
-        const data = await res.json();
-        const docs = data.response?.docs || [];
-        
-        if (docs.length === 0) {
-          setOnlineError("No results found. Try a different search term.");
-        } else {
-          setOnlineResults(docs.map((doc: any) => ({
+      const fetchArchiveResults = async () => {
+        try {
+          const q = encodeURIComponent(searchQuery);
+          const res = await fetch(`https://archive.org/advancedsearch.php?q=mediatype:audio+AND+title:(${q})&fl[]=identifier,title,creator&sort[]=downloads+desc&rows=30&output=json`);
+          if (!res.ok) return [];
+          const data = await res.json();
+          const docs = data.response?.docs || [];
+          return docs.map((doc: any) => ({
             id: `ia_${doc.identifier}`,
             originalId: doc.identifier,
             title: doc.title || "Unknown Audio",
-            author: doc.creator || "Unknown Author",
+            author: doc.creator || "Internet Archive",
             thumbnail: `https://archive.org/services/img/${doc.identifier}`,
             source: "archive"
-          })));
+          }));
+        } catch {
+          return [];
         }
-      } else {
-        const q = encodeURIComponent(searchQuery.replace(/\s+/g, '-'));
-        const fetchMixkit = async (type: string) => {
-           let html = "";
-           const targetUrl = `https://mixkit.co/free-${type}/${q}/`;
-           try {
-             const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`);
-             const data = await res.json();
-             if (data.contents) html = data.contents;
-           } catch(e) {}
-           
-           if (!html) {
-             const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(targetUrl)}`);
-             html = await res.text();
-           }
-           
-           const doc = new DOMParser().parseFromString(html, "text/html");
-           const playerEls = doc.querySelectorAll("[data-audio-player-preview-url-value]");
-           
-           return Array.from(playerEls).map(el => {
+      };
+
+      const fetchMixkitResults = async () => {
+        try {
+          const q = encodeURIComponent(searchQuery.replace(/\s+/g, '-'));
+          const fetchMixkit = async (type: string) => {
+            let html = "";
+            const targetUrl = `https://mixkit.co/free-${type}/${q}/`;
+            try {
+              const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`);
+              const data = await res.json();
+              if (data.contents) html = data.contents;
+            } catch {}
+
+            if (!html) {
+              try {
+                const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(targetUrl)}`);
+                html = await res.text();
+              } catch {}
+            }
+            if (!html) return [];
+
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const playerEls = doc.querySelectorAll("[data-audio-player-preview-url-value]");
+            return Array.from(playerEls).map(el => {
               const url = el.getAttribute("data-audio-player-preview-url-value");
               if (!url) return null;
-              
               const card = el.closest(".item-grid-item, .item-grid-card, .music-track-row") || el.parentElement?.parentElement;
               const titleEl = card?.querySelector(".item-grid-card__title, .item-grid-music-preview__title, .music-track-row__title, h2");
               const authorEl = card?.querySelector(".item-grid-card__author, .item-grid-music-preview__author, .music-track-row__author");
-              
               let title = titleEl?.textContent?.trim();
               if (!title) {
-                 const match = url.match(/\/([^/]+)-preview\.mp3/);
-                 title = match ? match[1].replace(/-/g, ' ') : "Mixkit Sound";
+                const match = url.match(/\/([^/]+)-preview\.mp3/);
+                title = match ? match[1].replace(/-/g, ' ') : "Mixkit Sound";
               }
-              
               const idMatches = url.match(/\/(\d+)\//);
               const id = idMatches ? `mixkit_${idMatches[1]}` : `mixkit_${Math.random().toString(36).slice(2)}`;
-              
               return {
-                  id,
-                  title,
-                  author: authorEl?.textContent?.trim().replace(/^By\s+/i, '') || "Mixkit",
-                  url,
-                  source: "mixkit"
+                id,
+                title,
+                author: authorEl?.textContent?.trim().replace(/^By\s+/i, '') || "Mixkit",
+                url,
+                source: "mixkit"
               };
-           }).filter(Boolean);
-        };
+            }).filter(Boolean);
+          };
 
-        const [sfx, music] = await Promise.all([
-           fetchMixkit("sound-effects"),
-           fetchMixkit("stock-music")
-        ]);
-
-        const combined = [...sfx, ...music].filter((v, i, a) => a.findIndex(t => t?.url === v?.url) === i);
-
-        if (combined.length === 0) {
-          setOnlineError("No results found on Mixkit. Try a different term.");
-        } else {
-          setOnlineResults(combined);
+          const [sfx, music] = await Promise.all([
+            fetchMixkit("sound-effects"),
+            fetchMixkit("stock-music")
+          ]);
+          return [...sfx, ...music].filter((v, i, a) => a.findIndex(t => t?.url === v?.url) === i);
+        } catch {
+          return [];
         }
+      };
+
+      // Always search Archive first + Mixkit together and show combined results
+      const [archiveRes, mixkitRes] = await Promise.all([
+        fetchArchiveResults(),
+        fetchMixkitResults(),
+      ]);
+      const combined = [...archiveRes, ...mixkitRes];
+
+      if (combined.length === 0) {
+        setOnlineError("No results found. Try a different search term.");
+      } else {
+        setOnlineResults(combined);
       }
     } catch (err: any) { setOnlineError("Search failed. Please try again."); console.error(err); } finally { setIsSearchingOnline(false); }
   };
@@ -460,17 +469,9 @@ export function AmbientMixer() {
               ) : (
                 <div className="p-4 border-b border-border flex gap-2 shrink-0 flex-col">
                    <div className="flex gap-2">
-                     <select 
-                       value={onlineSource}
-                       onChange={e => setOnlineSource(e.target.value as "mixkit" | "archive")}
-                       className="h-9 text-xs bg-muted border border-border rounded-md px-2 outline-none focus:ring-1 focus:ring-primary/50"
-                     >
-                       <option value="mixkit">Mixkit</option>
-                       <option value="archive">Archive</option>
-                     </select>
                      <div className="relative flex-1">
                        <Globe className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-500" />
-                       <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && handleOnlineSearch()} placeholder={onlineSource === "mixkit" ? "Search Mixkit for ambient audio..." : "Search Internet Archive..."} className="pl-9 h-9 text-xs bg-muted/50 border-border" />
+                       <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && handleOnlineSearch()} placeholder="Search ambient audio online..." className="pl-9 h-9 text-xs bg-muted/50 border-border" />
                      </div>
                      <Button size="sm" className="h-9 gap-1.5 text-xs shrink-0 bg-blue-600 hover:bg-blue-700 text-white" onClick={handleOnlineSearch} disabled={isSearchingOnline}>
                        {isSearchingOnline ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Search

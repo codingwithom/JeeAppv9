@@ -2,6 +2,7 @@ import { createContext, useContext, ReactNode, useState, useEffect, useRef, useC
 import { loadYouTubeApi } from "@/lib/youtube-api";
 import { useWorkspaceContext } from "./WorkspaceContext";
 import { getInvidiousInstances, getPipedInstances } from "@/utils/youtube";
+import { generateRandomLightVibgyorBg } from "@/components/shared/RgbColorWheelPicker";
 
 export interface Song {
   id: string;
@@ -23,6 +24,8 @@ export interface Playlist {
   songs: Song[];
   coverUrl?: string;
   colorIndex?: number;
+  customBgHex?: string;
+  customBgCss?: string;
   description?: string;
 }
 
@@ -47,6 +50,7 @@ interface MusicContextType {
   renamePlaylist: (id: string, name: string) => void;
   updatePlaylistCover: (id: string, coverUrl: string | undefined) => void;
   updatePlaylistColor: (id: string, colorIndex: number | undefined) => void;
+  updatePlaylistBg: (id: string, hex: string, css: string) => void;
   updatePlaylistDescription: (id: string, description: string | undefined) => void;
   addSongToPlaylist: (playlistId: string, song: Song) => void;
   addLocalSongToPlaylist: (playlistId: string, song: Song, fileData: ArrayBuffer) => Promise<void>;
@@ -909,12 +913,21 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     playSong(playlist.songs[prevIdx], cpid);
   }, [playSong]);
 
-  const addPlaylist = (name: string) =>
-    setPlaylists(prev => [...prev, { id: Date.now().toString(), name, songs: [] }]);
+  const addPlaylist = (name: string) => {
+    const bg = generateRandomLightVibgyorBg();
+    setPlaylists(prev => [
+      ...prev,
+      { id: Date.now().toString(), name, songs: [], customBgHex: bg.hex, customBgCss: bg.css },
+    ]);
+  };
 
   const addPlaylistWithSongs = (name: string, songs: Song[]): string => {
     const newId = Date.now().toString();
-    setPlaylists(prev => [...prev, { id: newId, name, songs }]);
+    const bg = generateRandomLightVibgyorBg();
+    setPlaylists(prev => [
+      ...prev,
+      { id: newId, name, songs, customBgHex: bg.hex, customBgCss: bg.css },
+    ]);
     return newId;
   };
 
@@ -929,6 +942,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const updatePlaylistColor = (id: string, colorIndex: number | undefined) =>
     setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, colorIndex } : p)));
+
+  const updatePlaylistBg = (id: string, hex: string, css: string) =>
+    setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, customBgHex: hex, customBgCss: css } : p)));
 
   const updatePlaylistDescription = (id: string, description: string | undefined) =>
     setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, description } : p)));
@@ -984,7 +1000,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         progress, duration, isShuffle, repeatMode, analyserNode, hasLiveAnalyser,
         loopAB, setLoopAB,
         addPlaylist, addPlaylistWithSongs, deletePlaylist, renamePlaylist, updatePlaylistCover,
-        updatePlaylistColor, updatePlaylistDescription,
+        updatePlaylistColor, updatePlaylistBg, updatePlaylistDescription,
         reorderPlaylists, reorderSongs,
         addSongToPlaylist, addLocalSongToPlaylist, removeSongFromPlaylist,
         updateSong,

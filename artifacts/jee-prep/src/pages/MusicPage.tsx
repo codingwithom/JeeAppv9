@@ -1,9 +1,15 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, Reorder, useDragControls } from "framer-motion";
 import { useMusicContext, Song } from "@/context/MusicContext";
 import { useAppContext } from "@/context/AppContext";
 import { MusicSpectrum3D } from "@/components/MusicSpectrum3D";
 import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
+import {
+  RgbColorWheelPicker,
+  buildPlaylistBgFromHex,
+  generateRandomLightVibgyorBg,
+} from "@/components/shared/RgbColorWheelPicker";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1438,7 +1444,7 @@ export default function MusicPage() {
   const {
     playlists, currentSong, currentPlaylistId, isPlaying, duration, volume, isMuted, progress,
     addPlaylist, deletePlaylist, renamePlaylist, updatePlaylistCover,
-    updatePlaylistColor, updatePlaylistDescription, removeSongFromPlaylist, playSong,
+    updatePlaylistColor, updatePlaylistBg, updatePlaylistDescription, removeSongFromPlaylist, playSong,
     nextSong, reorderPlaylists, reorderSongs, analyserNode, hasLiveAnalyser,
   } = useMusicContext();
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -1447,6 +1453,33 @@ export default function MusicPage() {
   const [selId, setSelId] = useState(playlists[0]?.id || "default");
   const [showAdd, setShowAdd] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [showColorWheel, setShowColorWheel] = useState(false);
+  const colorBtnRef = useRef<HTMLButtonElement>(null);
+  const [wheelPos, setWheelPos] = useState<{ left: number; top: number }>({ left: 16, top: 16 });
+
+  useLayoutEffect(() => {
+    if (!showColorWheel || !colorBtnRef.current) return;
+    const rect = colorBtnRef.current.getBoundingClientRect();
+    const popW = 236;
+    const popH = 310;
+    const pad = 12;
+    const left = Math.min(Math.max(pad, rect.right - popW), window.innerWidth - popW - pad);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow >= popH + pad
+        ? rect.bottom + 8
+        : Math.max(pad, rect.top - popH - 8);
+    setWheelPos({ left, top });
+  }, [showColorWheel]);
+
+  useEffect(() => {
+    if (!showColorWheel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowColorWheel(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showColorWheel]);
   const [editSong, setEditSong] = useState<{ song: Song; playlistId: string } | null>(null);
   const [newName, setNewName] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -1753,7 +1786,10 @@ export default function MusicPage() {
       </AnimatePresence>
       {SidebarContent}
       <div className="flex-1 flex flex-col overflow-hidden rounded-none sm:rounded-lg bg-card m-0 sm:m-2 sm:ml-0">
-        <div className={`bg-gradient-to-b ${g0} ${g1} px-3 sm:px-4 md:px-6 pt-12 sm:pt-5 md:pt-6 pb-12 sm:pb-14 flex-shrink-0 relative overflow-hidden`}>
+        <div
+          className={`${sel?.customBgCss ? "" : `bg-gradient-to-b ${g0} ${g1}`} px-3 sm:px-4 md:px-6 pt-12 sm:pt-5 md:pt-6 pb-12 sm:pb-14 flex-shrink-0 relative overflow-hidden transition-colors duration-300`}
+          style={sel?.customBgCss ? { background: sel.customBgCss } : undefined}
+        >
           {/* Full-width responsive equalizer anchored to the bottom of the playlist header */}
           <MusicSpectrum3D
             isPlaying={isPlaying}
@@ -1761,7 +1797,7 @@ export default function MusicPage() {
             hasLiveAnalyser={hasLiveAnalyser}
             volume={volume}
             isMuted={isMuted}
-            backgroundHint={`${g0} ${g1}`}
+            backgroundHint={sel?.customBgHex || `${g0} ${g1}`}
             trackMeta={currentSong}
             progress={progress}
             duration={duration}
@@ -1926,24 +1962,53 @@ export default function MusicPage() {
             <span className="hidden sm:inline">Search</span>
           </button>
 
-          {/* VIBGYOR playlist background color picker */}
+          {/* Color Wheel icon button (portal-rendered popover so it is never clipped) */}
           {sel && (
-            <div className="ml-auto flex items-center gap-1.5 bg-muted/60 border border-border/70 rounded-full px-2 py-1" title="Playlist background color (VIBGYOR)">
-              {GRADIENTS.map(([sw0, sw1], idx) => {
-                const isSelected = (activeColorIdx % GRADIENTS.length + GRADIENTS.length) % GRADIENTS.length === idx;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => updatePlaylistColor(sel.id, idx)}
-                    aria-label={`Set playlist color ${["Violet", "Indigo", "Blue", "Green", "Yellow", "Orange", "Red"][idx]}`}
-                    title={["Violet", "Indigo", "Blue", "Green", "Yellow", "Orange", "Red"][idx]}
-                    className={`w-4 h-4 rounded-full bg-gradient-to-br ${sw0} ${sw1} transition-transform ${
-                      isSelected ? "scale-125 ring-2 ring-foreground/80 ring-offset-1 ring-offset-card" : "opacity-75 hover:opacity-100 hover:scale-110"
-                    }`}
-                  />
-                );
-              })}
+            <div className="ml-auto relative">
+              <button
+                ref={colorBtnRef}
+                type="button"
+                onClick={() => setShowColorWheel((v) => !v)}
+                aria-label="Choose playlist background color"
+                title="Playlist Color Wheel"
+                className="w-9 h-9 rounded-full border-2 border-white/60 shadow-md hover:scale-110 transition-transform cursor-pointer flex items-center justify-center overflow-hidden"
+                style={{
+                  background:
+                    "conic-gradient(#ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)",
+                }}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full border border-white shadow-sm"
+                  style={{ backgroundColor: sel.customBgHex || "#a5b4fc" }}
+                />
+              </button>
+
+              {showColorWheel &&
+                createPortal(
+                  <>
+                    <div
+                      className="fixed inset-0 z-[9990]"
+                      onClick={() => setShowColorWheel(false)}
+                      onTouchStart={() => setShowColorWheel(false)}
+                    />
+                    <div
+                      className="fixed z-[9995]"
+                      style={{ left: wheelPos.left, top: wheelPos.top }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <RgbColorWheelPicker
+                        value={sel.customBgHex || "#a5b4fc"}
+                        onChange={(hex) => updatePlaylistBg(sel.id, hex, buildPlaylistBgFromHex(hex))}
+                        onRandomMix={() => {
+                          const next = generateRandomLightVibgyorBg();
+                          updatePlaylistBg(sel.id, next.hex, next.css);
+                        }}
+                        onClose={() => setShowColorWheel(false)}
+                      />
+                    </div>
+                  </>,
+                  document.body
+                )}
             </div>
           )}
         </div>

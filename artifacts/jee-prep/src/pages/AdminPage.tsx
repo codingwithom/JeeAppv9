@@ -16,6 +16,8 @@ import {
 } from "@/context/WorkspaceContext";
 import { useToast } from "@/hooks/use-toast";
 import { StudySessionWidget } from "@/components/StudySessionWidget";
+import { SeasonAdminCard } from "@/components/SeasonAdminCard";
+import { Sparkles } from "lucide-react";
 import {
   PieChart,
   Pie,
@@ -1933,9 +1935,7 @@ export default function AdminPage() {
             { id: "admin-profile", label: "Profile" },
             { id: "admin-overview", label: "Overview" },
             { id: "admin-timeline", label: "Timeline" },
-            { id: "admin-backup", label: "Backup" },
-            { id: "admin-ai", label: "AI Engine" },
-            { id: "admin-prefs", label: "Preferences" },
+            { id: "admin-settings", label: "Settings" },
             { id: "admin-storage", label: "Data Storage" },
             { id: "admin-account", label: "Logout" },
           ].map((nav) => (
@@ -2980,10 +2980,48 @@ export default function AdminPage() {
           )}
         </Section>
 
-        {/* ── Backup & Restore ── */}
+        {/* ── Settings (Season & Weather, Backup & Restore, AI Engine, Preferences) ── */}
         </div>
-        <div id="admin-backup" className="scroll-mt-16">
-        <Section title="Backup & Restore" icon={Database} delay={0.5}>
+        <div id="admin-settings" className="scroll-mt-16">
+        <Section title="Settings" icon={Settings} delay={0.48}>
+          <div className="rounded-2xl border border-border bg-card/40 p-4 sm:p-5 space-y-6">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 pb-3">
+              {[
+                { id: "admin-season", label: "Season & Weather" },
+                { id: "admin-backup", label: "Backup & Restore" },
+                { id: "admin-ai", label: "AI Engine & API" },
+                { id: "admin-prefs", label: "View Layout & Preferences" },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-primary/10 hover:text-primary border border-border/60 transition-all cursor-pointer"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Season & Weather + Festivals */}
+            <div id="admin-season" className="scroll-mt-20 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <span>Season, Weather & Festival Effects</span>
+              </div>
+              <SeasonAdminCard />
+            </div>
+
+            <div className="border-t border-border/60" />
+
+            {/* Backup & Restore */}
+        <div id="admin-backup" className="scroll-mt-20 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <Database className="h-4 w-4 text-primary" />
+            <span>Backup & Restore</span>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Export */}
             <div className="bg-card border border-border rounded-2xl p-5">
@@ -3084,12 +3122,16 @@ export default function AdminPage() {
               </Button>
             </div>
           </div>
-        </Section>
+        </div>
+
+        <div className="border-t border-border/60" />
 
         {/* ── OpenRouter AI Configuration ── */}
-        </div>
-        <div id="admin-ai" className="scroll-mt-16">
-        <Section title="AI Engine & OpenRouter API" icon={BrainCircuit} delay={0.52}>
+        <div id="admin-ai" className="scroll-mt-20 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <BrainCircuit className="h-4 w-4 text-primary" />
+            <span>AI Engine & OpenRouter API</span>
+          </div>
           <div className="bg-card border border-border rounded-2xl p-5 md:p-6 space-y-4">
             <div>
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -3195,12 +3237,16 @@ export default function AdminPage() {
               </div>
             </div>
           </div>
-        </Section>
+        </div>
+
+        <div className="border-t border-border/60" />
 
         {/* ── Content Display & Layout Preferences ── */}
-        </div>
-        <div id="admin-prefs" className="scroll-mt-16">
-        <Section title="View Layout & Preferences" icon={LayoutGrid} delay={0.54}>
+        <div id="admin-prefs" className="scroll-mt-20 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <LayoutGrid className="h-4 w-4 text-primary" />
+            <span>View Layout & Preferences</span>
+          </div>
           <div className="bg-card border border-border rounded-2xl p-5 md:p-6 space-y-6">
             <div>
               <h3 className="text-sm font-bold text-foreground">Navigation & Library View Mode</h3>
@@ -3372,6 +3418,8 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
           </div>
         </Section>
 

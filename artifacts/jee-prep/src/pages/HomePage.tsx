@@ -7,6 +7,8 @@ import { ClockWidget } from "@/components/ClockWidget";
 import { StreakCard } from "@/components/StreakCard";
 import { TimeManagementWidget } from "@/components/TimeManagementWidget";
 import { Scene3DHero } from "@/components/Scene3DHero";
+import { useSeasonContext } from "@/context/SeasonContext";
+import { MapPin } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Lock,
@@ -251,6 +253,7 @@ const revealItem = (delay: number) => ({
 
 export default function HomePage() {
   const { user, selectedGoal } = useAppContext();
+  const { weather, requestLocationWeather, weatherStatus } = useSeasonContext();
   const [, navigate] = useLocation();
 
   const hour = new Date().getHours();
@@ -263,8 +266,8 @@ export default function HomePage() {
   });
 
   return (
-    <div className="dashboard-3d-stage min-h-full">
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto pb-32 space-y-6">
+    <div className="dashboard-3d-stage min-h-full relative">
+      <div className="relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto pb-32 space-y-6">
         {/* ── 1. Hero Header with Real Three.js + GSAP Interactive 3D Model ── */}
         <motion.header
           {...revealItem(0)}
@@ -281,6 +284,22 @@ export default function HomePage() {
                   <Target className="h-3 w-3 text-primary" />
                   {selectedGoal.displayName}
                 </span>
+              )}
+              {weather ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-[11px] font-semibold text-sky-500 dark:text-sky-400">
+                  <MapPin className="h-3 w-3" />
+                  {weather.tempC}°C · {weather.label}{weather.city ? ` · ${weather.city}` : ""}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={requestLocationWeather}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted/70 hover:bg-primary/10 border border-border text-[11px] font-semibold text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                  title="Allow location to show current temperature & live weather theme"
+                >
+                  <MapPin className="h-3 w-3" />
+                  {weatherStatus === "loading" ? "Locating..." : "Show Temp"}
+                </button>
               )}
             </div>
             <h1 className="text-2xl sm:text-3xl xl:text-4xl font-extrabold font-display text-foreground tracking-tight leading-tight">

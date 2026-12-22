@@ -9,7 +9,11 @@ import {
   CalendarDays,
   Bookmark,
   BrainCircuit,
-  ArrowLeft
+  ArrowLeft,
+  Wrench,
+  FlaskConical,
+  Atom,
+  LineChart
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,8 +21,11 @@ import QuestionsPage from "@/pages/QuestionsPage";
 import PWPage from "@/pages/PWPage";
 import { useAppContext } from "@/context/AppContext";
 import { NtaCbtExamSimulator, isCbtEligible } from "@/components/questions/NtaCbtExamSimulator";
+import { eagerLazy } from "@/lib/eagerLazy";
 
-type OthersSubView = "hub" | "questions" | "pw" | "cbt";
+const ToolsLabDashboard = eagerLazy(() => import("@/components/lab/ToolsLabDashboard"));
+
+type OthersSubView = "hub" | "questions" | "pw" | "cbt" | "tools";
 
 export default function OthersPage() {
   const [location, navigate] = useLocation();
@@ -34,6 +41,8 @@ export default function OthersPage() {
       setSubView("pw");
     } else if (location === "/others/cbt") {
       setSubView("cbt");
+    } else if (location === "/others/tools" || location === "/tools") {
+      setSubView("tools");
     } else {
       setSubView("hub");
     }
@@ -88,6 +97,19 @@ export default function OthersPage() {
     return (
       <div className="animate-in fade-in duration-200">
         <NtaCbtExamSimulator
+          onExit={() => {
+            setSubView("hub");
+            navigate("/others");
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (subView === "tools") {
+    return (
+      <div className="animate-in fade-in duration-200">
+        <ToolsLabDashboard
           onExit={() => {
             setSubView("hub");
             navigate("/others");
@@ -230,6 +252,72 @@ export default function OthersPage() {
             </Button>
           </div>
         </div>
+        {/* ── CARD 3: TOOLS — INTERACTIVE LEARNING LAB (JEE 11/12/DROPPER ONLY) ── */}
+        {isEligible && (
+          <div
+            onClick={() => navigate("/others/tools")}
+            onMouseEnter={() => ToolsLabDashboard.preload()}
+            className="md:col-span-2 relative overflow-hidden rounded-3xl border border-cyan-500/40 bg-card p-6 sm:p-8 shadow-sm hover:shadow-xl hover:border-cyan-500 transition-all cursor-pointer group flex flex-col justify-between"
+          >
+            <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl group-hover:bg-cyan-500/20 transition-all pointer-events-none" />
+
+            <div className="space-y-5 relative z-10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 group-hover:scale-110 transition-transform">
+                  <Wrench className="w-7 h-7" />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25">
+                    Tools · 11 Live Simulators
+                  </span>
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/20">
+                    JEE 11th / 12th / Dropper
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-xl sm:text-2xl font-black text-foreground group-hover:text-cyan-500 transition-colors flex items-center gap-2">
+                  Tools — Interactive Learning Lab
+                  <ArrowRight className="w-5 h-5 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-cyan-500" />
+                </h2>
+                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-3xl">
+                  Explore Physics, Chemistry, and Mathematics through real hands-on virtual experiments: 3D Periodic Table &amp; Orbitals, VSEPR Explorer, Solid State Crystal Lattices, 3D Coordinate Geometry, Projectile Motion, Ray Optics, Waves &amp; Organ Pipes, Circuit Builder, Organic Reaction Map, Function Grapher, and Conic Sections.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted text-foreground border border-border/60">
+                  <Atom className="w-3.5 h-3.5 text-cyan-500" /> 3D Science Lab (4)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted text-foreground border border-border/60">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-500" /> Physics Simulations (4)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted text-foreground border border-border/60">
+                  <FlaskConical className="w-3.5 h-3.5 text-teal-500" /> Organic Reaction Map (1)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted text-foreground border border-border/60">
+                  <LineChart className="w-3.5 h-3.5 text-purple-500" /> Math Visualization Lab (2)
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-border/60 flex items-center justify-between relative z-10">
+              <span className="text-xs font-bold text-muted-foreground group-hover:text-foreground transition-colors">
+                Tap to open Interactive Science &amp; Mathematics Lab
+              </span>
+              <Button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate("/others/tools");
+                }}
+                className="rounded-xl font-bold text-xs gap-2 py-4 px-5 bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm group-hover:shadow-md transition-all"
+              >
+                Open Tools Lab <ArrowRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Secondary Quick Access Utilities */}

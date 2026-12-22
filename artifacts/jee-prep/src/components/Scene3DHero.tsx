@@ -1,5 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import gsap from "gsap";
 
 interface Scene3DHeroProps {
@@ -17,6 +19,7 @@ interface Scene3DHeroProps {
  */
 export function Scene3DHero({ className = "", size = 180 }: Scene3DHeroProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -35,7 +38,7 @@ export function Scene3DHero({ className = "", size = 180 }: Scene3DHeroProps) {
 
     const width = container.clientWidth || size;
     const height = container.clientHeight || size;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     renderer.setClearColor(0x000000, 0);
     container.innerHTML = "";
@@ -43,7 +46,8 @@ export function Scene3DHero({ className = "", size = 180 }: Scene3DHeroProps) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
-    camera.position.set(0, 0, 5.7);
+    // Pull back slightly so all 6 gold electron shells stay completely visible without clipping
+    camera.position.set(0, 0, 7.0);
 
     // ── Studio Lighting (warm gold + crisp cool rim) ──
     scene.add(new THREE.AmbientLight(0xfff8e7, 1.25));
@@ -305,8 +309,35 @@ export function Scene3DHero({ className = "", size = 180 }: Scene3DHeroProps) {
 
     let rafId = 0;
     const clock = new THREE.Clock();
+    let isVisible = true;
+    let isTabActive = document.visibilityState === "visible";
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+        if (isVisible && isTabActive && !rafId) {
+          clock.getDelta();
+          rafId = requestAnimationFrame(animate);
+        }
+      },
+      { threshold: 0.05 },
+    );
+    io.observe(container);
+
+    const onVis = () => {
+      isTabActive = document.visibilityState === "visible";
+      if (isVisible && isTabActive && !rafId) {
+        clock.getDelta();
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
 
     const animate = () => {
+      if (!isVisible || !isTabActive) {
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, clock.getDelta());
       const t = clock.getElapsedTime();
@@ -332,10 +363,12 @@ export function Scene3DHero({ className = "", size = 180 }: Scene3DHeroProps) {
       dust.rotation.y -= dt * 0.08;
       renderer?.render(scene, camera);
     };
-    animate();
+    if (isVisible && isTabActive) animate();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
       ro.disconnect();
       interactTarget.removeEventListener("pointermove", onPointerMove as EventListener);
       interactTarget.removeEventListener("pointerleave", onPointerLeave as EventListener);
@@ -351,18 +384,194 @@ export function Scene3DHero({ className = "", size = 180 }: Scene3DHeroProps) {
   }, [size]);
 
   return (
-    <div className={`relative select-none ${className}`} style={{ width: size, height: size }}>
+    <>
       <div
-        ref={mountRef}
-        style={{ width: size, height: size, cursor: "grab" }}
-        aria-label="Interactive 3D Gold (Au-79) atomic structure with protons, neutrons, and 79 orbiting electrons"
-      />
-      <div
-        className="pointer-events-none absolute -bottom-0.5 right-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase border border-amber-400/40 bg-amber-500/15 text-amber-400 backdrop-blur-sm"
-        title="Gold (Au) — 79 Protons · 118 Neutrons · 79 Electrons (2,8,18,32,18,1)"
+        className={`relative select-none cursor-grab ${className}`}
+        style={{ width: size, height: size }}
+        onDoubleClick={() => setExpanded(true)}
+        title="Double-click to enlarge"
       >
-        <span>Au · 79</span>
+        <div
+          ref={mountRef}
+          style={{ width: size, height: size }}
+          aria-label="Interactive 3D atomic model"
+        />
       </div>
-    </div>
+
+      {expanded && <ExpandedGoldAtomModal onClose={() => setExpanded(false)} />}
+    </>
+  );
+}
+
+/**
+ * Borderless enlarged 3D model over a softly faded background (no dialog box, no atomic info).
+ * - Scroll wheel: Zoom / resize
+ * - Left-click hold & drag: Move (Pan)
+ * - Right-click hold & drag: Change direction (Rotate)
+ * - Click faded background (outside the atom): Shrink back to small
+ */
+function ExpandedGoldAtomModal({ onClose }: { onClose: () => void }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      return;
+    }
+
+    const w = container.clientWidth || 680;
+    const h = container.clientHeight || 680;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.setClearColor(0x000000, 0);
+    container.innerHTML = "";
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 120);
+    camera.position.set(0, 0, 8.2);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 22;
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.PAN,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.ROTATE,
+    };
+
+    scene.add(new THREE.AmbientLight(0xfff8e7, 1.35));
+    const key = new THREE.DirectionalLight(0xfff4d6, 2.2);
+    key.position.set(5, 6, 6);
+    scene.add(key);
+    const goldFill = new THREE.PointLight(0xfbbf24, 9, 25);
+    goldFill.position.set(-4, 2, 4);
+    scene.add(goldFill);
+    const rim = new THREE.PointLight(0x38bdf8, 5, 22);
+    rim.position.set(4, -3, -4);
+    scene.add(rim);
+
+    const hoverTilt = new THREE.Group();
+    scene.add(hoverTilt);
+
+    const nuc = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 28, 28),
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.55, roughness: 0.3 })
+    );
+    hoverTilt.add(nuc);
+
+    const shells = [2, 8, 18, 32, 18, 1];
+    const shellGroups: Array<{ group: THREE.Group; speed: number; baseRx: number; baseRy: number; wobble: number }> = [];
+    const eGeo = new THREE.SphereGeometry(0.085, 12, 12);
+    const eMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.9 });
+
+    shells.forEach((count, i) => {
+      const r = 1.05 + i * 0.44;
+      const g = new THREE.Group();
+      const rx = (i * 0.52) % Math.PI;
+      const ry = (i * 0.78) % Math.PI;
+      g.rotation.set(rx, ry, 0);
+      g.add(
+        new THREE.Mesh(
+          new THREE.TorusGeometry(r, 0.012, 10, 96),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.36 })
+        )
+      );
+      for (let k = 0; k < count; k++) {
+        const ang = (k / count) * Math.PI * 2;
+        const m = new THREE.Mesh(eGeo, eMat);
+        m.position.set(Math.cos(ang) * r, Math.sin(ang) * r, 0);
+        g.add(m);
+      }
+      hoverTilt.add(g);
+      shellGroups.push({
+        group: g,
+        speed: (0.95 - i * 0.11) * (i % 2 === 0 ? 1 : -1),
+        baseRx: rx,
+        baseRy: ry,
+        wobble: 0.08,
+      });
+    });
+
+    const onMove = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width - 0.5;
+      const ny = (e.clientY - rect.top) / rect.height - 0.5;
+      gsap.to(hoverTilt.rotation, { x: ny * 0.45, y: nx * 0.55, duration: 0.5, ease: "power2.out" });
+    };
+    container.addEventListener("pointermove", onMove);
+
+    let raf = 0;
+    const clock = new THREE.Clock();
+    const animate = () => {
+      raf = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.getElapsedTime();
+      shellGroups.forEach((sg, i) => {
+        sg.group.rotation.z += dt * sg.speed;
+        sg.group.rotation.x = sg.baseRx + Math.sin(t * 0.5 + i) * sg.wobble;
+        sg.group.rotation.y = sg.baseRy + Math.cos(t * 0.4 + i) * sg.wobble;
+      });
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    const ro = new ResizeObserver(() => {
+      const nw = container.clientWidth;
+      const nh = container.clientHeight;
+      if (nw < 10 || nh < 10) return;
+      camera.aspect = nw / nh;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nw, nh);
+    });
+    ro.observe(container);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      container.removeEventListener("pointermove", onMove);
+      gsap.killTweensOf(hoverTilt.rotation);
+      controls.dispose();
+      scene.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        m.geometry?.dispose?.();
+        if (m.material) {
+          (Array.isArray(m.material) ? m.material : [m.material]).forEach((mat) => mat.dispose?.());
+        }
+      });
+      renderer.dispose();
+    };
+  }, []);
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] bg-black/55 backdrop-blur-[3px] flex items-center justify-center animate-in fade-in duration-200"
+      onClick={onClose}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div
+        ref={containerRef}
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => e.preventDefault()}
+        className="w-[min(86vw,86vh)] h-[min(86vw,86vh)] cursor-move touch-none"
+      />
+    </div>,
+    document.body
   );
 }

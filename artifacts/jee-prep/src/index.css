@@ -546,6 +546,93 @@ mjx-container[jax="SVG"][display="true"] > svg {
   margin-bottom: 0.15em;
 }
 
+/* ── Interactive Lab: Very Subtle Neumorphism & Neon Periodic Table ─ */
+.lab-neu {
+  border-radius: 1.125rem;
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--muted) / 0.45));
+  border: 1px solid hsl(var(--border) / 0.85);
+  box-shadow:
+    5px 5px 14px hsl(202 52% 65% / 0.16),
+    -4px -4px 12px hsl(0 0% 100% / 0.72);
+  transition: box-shadow 200ms ease, border-color 200ms ease, transform 180ms ease;
+}
+.dark .lab-neu {
+  background: linear-gradient(145deg, hsl(204 42% 10.5%), hsl(204 48% 8.5%));
+  border: 1px solid hsl(202 32% 18% / 0.9);
+  box-shadow:
+    5px 5px 16px rgba(0, 0, 0, 0.42),
+    -3px -3px 10px rgba(56, 189, 248, 0.035);
+}
+.lab-neu-interactive:hover {
+  border-color: hsl(var(--primary) / 0.45);
+  box-shadow:
+    7px 7px 20px hsl(var(--primary) / 0.16),
+    -4px -4px 12px hsl(0 0% 100% / 0.8);
+}
+.dark .lab-neu-interactive:hover {
+  border-color: hsl(var(--primary) / 0.45);
+  box-shadow:
+    6px 6px 20px rgba(0, 0, 0, 0.55),
+    0 0 18px -6px hsl(var(--primary) / 0.3);
+}
+.lab-neu-inset {
+  border-radius: 0.875rem;
+  background: hsl(var(--muted) / 0.48);
+  border: 1px solid hsl(var(--border) / 0.7);
+  box-shadow:
+    inset 2px 2px 5px hsl(202 45% 65% / 0.14),
+    inset -2px -2px 5px hsl(0 0% 100% / 0.55);
+}
+.dark .lab-neu-inset {
+  background: hsl(204 48% 7.2%);
+  border: 1px solid hsl(202 32% 16%);
+  box-shadow:
+    inset 2px 2px 6px rgba(0, 0, 0, 0.5),
+    inset -1px -1px 4px rgba(255, 255, 255, 0.03);
+}
+
+/* Neon Periodic Table stage (matches neon wallpaper style) */
+.neon-pt-stage {
+  background:
+    radial-gradient(ellipse 60% 45% at 20% 0%, rgba(0, 229, 255, 0.10), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 85% 15%, rgba(217, 70, 239, 0.10), transparent 65%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(16, 185, 129, 0.07), transparent 65%),
+    #060911;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  box-shadow:
+    0 0 36px -14px rgba(0, 229, 255, 0.28),
+    inset 0 0 40px rgba(0, 0, 0, 0.65);
+}
+.neon-pt-tile {
+  --neon: #00e5ff;
+  background: rgba(10, 15, 28, 0.88);
+  border: 1.5px solid color-mix(in srgb, var(--neon) 72%, transparent);
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--neon) 28%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--neon) 14%, transparent);
+  color: #f8fafc;
+  transition: transform 150ms ease, box-shadow 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+.neon-pt-tile:hover {
+  transform: scale(1.12);
+  z-index: 25;
+  border-color: var(--neon);
+  background: color-mix(in srgb, var(--neon) 22%, #060911);
+  box-shadow:
+    0 0 16px color-mix(in srgb, var(--neon) 75%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--neon) 32%, transparent);
+}
+.neon-pt-tile-selected {
+  border-color: #ffffff !important;
+  background: color-mix(in srgb, var(--neon) 32%, #060911) !important;
+  box-shadow:
+    0 0 0 2px var(--neon),
+    0 0 22px var(--neon),
+    inset 0 0 16px color-mix(in srgb, var(--neon) 42%, transparent) !important;
+  transform: scale(1.09);
+  z-index: 20;
+}
+
 .rich-math-content img {
   display: block;
   margin-left: auto;

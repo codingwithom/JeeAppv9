@@ -11,6 +11,9 @@ import { StreakProvider, useStreakContext, formatDigitalClock } from "@/context/
 import { TagsProvider } from "@/context/TagsContext";
 import { VideoProvider } from "@/context/VideoContext";
 import { LockdownProvider, useLockdown } from "@/context/LockdownContext";
+import { SeasonProvider } from "@/context/SeasonContext";
+import { SeasonalBackdrop } from "@/components/SeasonalBackdrop";
+import { FestivalOverlay } from "@/components/FestivalOverlay";
 import { VideoMiniPlayer } from "@/components/VideoMiniPlayer";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/LoginPage";
@@ -119,6 +122,8 @@ const PAGE_LABELS: Record<string, string> = {
   "/others": "Others",
   "/others/pw": "Physics Wallah Live",
   "/others/questions": "JEE Questions",
+  "/others/tools": "Tools — Interactive Learning Lab",
+  "/tools": "Tools — Interactive Learning Lab",
   "/questions": "JEE Questions",
   "/ambient": "Zen Mixer",
 };
@@ -345,13 +350,11 @@ function AutoSyncWorkspace() {
 
 function TimeTracker() {
   const [location] = useLocation();
-  const { sessionState, recordSectionTime } = useStreakContext();
-  
-  useEffect(() => {
-    if (sessionState !== "running") return;
+  const { recordSectionTime } = useStreakContext();
 
+  useEffect(() => {
     let sectionName = "Dashboard";
-    if (location.startsWith("/others") || location.startsWith("/questions")) sectionName = "Others";
+    if (location.startsWith("/others") || location.startsWith("/questions") || location.startsWith("/tools")) sectionName = "Others";
     else if (location.startsWith("/pdf")) sectionName = "PDF Viewer";
     else if (location.startsWith("/music")) sectionName = "Music";
     else if (location.startsWith("/video")) sectionName = "Videos";
@@ -361,12 +364,16 @@ function TimeTracker() {
     else if (location.startsWith("/admin")) sectionName = "Admin Panel";
     else if (location.startsWith("/ambient")) sectionName = "Zen Mixer";
 
+    // Track real-time active website time continuously whenever tab is visible
+    // (no longer requires starting the manual Study Session timer!)
     const interval = setInterval(() => {
-      recordSectionTime(sectionName, 1);
+      if (document.visibilityState === "visible") {
+        recordSectionTime(sectionName, 1);
+      }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [location, sessionState, recordSectionTime]);
+  }, [location, recordSectionTime]);
 
   return null;
 }
@@ -379,7 +386,9 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar />
-      <main className="flex-1 flex flex-col overflow-hidden relative">
+      <SeasonalBackdrop />
+      <FestivalOverlay />
+      <main className="flex-1 flex flex-col overflow-hidden relative z-10">
         <AutoSyncWorkspace />
         <TimeTracker />
         <TopBar />
@@ -409,6 +418,7 @@ function Router() {
         <Route path="/pw" component={OthersPage} />
         <Route path="/others/pw" component={OthersPage} />
         <Route path="/others" component={OthersPage} />
+        <Route path="/tools" component={OthersPage} />
         <Route path="/others/:rest*" component={OthersPage} />
         <Route path="/questions" component={QuestionsPage} />
         <Route path="/calendar" component={CalendarPage} />
@@ -436,6 +446,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <WorkspaceProvider>
         <AppProvider>
+          <SeasonProvider>
           <TagsProvider>
             <MusicProvider>
               <StreakProvider>
@@ -453,6 +464,7 @@ export default function App() {
               </StreakProvider>
             </MusicProvider>
           </TagsProvider>
+          </SeasonProvider>
         </AppProvider>
       </WorkspaceProvider>
     </QueryClientProvider>

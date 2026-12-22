@@ -11,9 +11,16 @@ import {
   Clock, Filter, Eye, EyeOff, Save, Image as ImageIcon, Check, Link as LinkIcon, Upload, MoreVertical, Loader2,
   BookCopy, Bookmark, Bot, HelpCircle,
   ChevronLeft, Minus, ZoomIn, ZoomOut, CheckCircle, Copy,
-  Folder, FolderOpen, ArrowLeft, LayoutGrid, ListTree, Layers, Search
+  Folder, FolderOpen, ArrowLeft, LayoutGrid, ListTree, Layers, Search, FolderInput, ClipboardPaste
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  FloatingContextMenu,
+  DestinationPickerModal,
+  makeContextMenuTriggers,
+  type ContextMenuState,
+  type MoveDestination,
+} from "@/components/shared/ItemContextMenu";
 
 // --- Types ---
 interface SavedQuestion {
@@ -731,6 +738,18 @@ export default function SavesPage() {
   const [folderSubjId, setFolderSubjId] = useState<string | null>(null);
   const [folderChapId, setFolderChapId] = useState<string | null>(null);
   const [folderSearch, setFolderSearch] = useState("");
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const [clipboardItem, setClipboardItem] = useState<
+    | { kind: "subj"; data: QuestionSubject }
+    | { kind: "chap"; data: QuestionChapter }
+    | { kind: "src"; data: QuestionSource }
+    | null
+  >(null);
+  const [moveTarget, setMoveTarget] = useState<
+    | { kind: "chap"; subjId: string; chapId: string; name: string }
+    | { kind: "src"; subjId: string; chapId: string; srcId: string; name: string }
+    | null
+  >(null);
 
   const currentFolderSubj = useMemo(() => subjects.find((s) => s.id === folderSubjId), [subjects, folderSubjId]);
   const currentFolderChap = useMemo(() => currentFolderSubj?.chapters.find((c) => c.id === folderChapId), [currentFolderSubj, folderChapId]);
@@ -782,6 +801,196 @@ export default function SavesPage() {
   };
 
   // --- Hierarchy Management ---
+  const makeSaveId = () => `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const addFileDirectlySaves = useCallback((subjId?: string, chapId?: string) => {
+    if (subjId && chapId) {
+      const srcId = makeSaveId();
+      setSubjects((prev) =>
+        prev.map((s) =>
+          s.id === subjId
+            ? {
+                ...s,
+                chapters: s.chapters.map((c) =>
+                  c.id === chapId
+                    ? { ...c, expanded: true, sources: [...c.sources, { id: srcId, name: "New Save File" }] }
+                    : c
+                ),
+              }
+            : s
+        )
+      );
+      setActiveItemId(srcId);
+      setActiveSourceId(srcId);
+      setActiveBookmarkFolderId(null);
+      setShowAddPanel(true);
+      return;
+    }
+    if (subjId) {
+      // Allow adding a file directly inside a Subject without forcing manual chapter creation
+      const newChapId = makeSaveId();
+      const srcId = makeSaveId();
+      setSubjects((prev) =>
+        prev.map((s) =>
+          s.id === subjId
+            ? {
+                ...s,
+                expanded: true,
+                chapters: [
+                  ...s.chapters,
+                  { id: newChapId, name: "General", expanded: true, sources: [{ id: srcId, name: "New Save File" }] },
+                ],
+              }
+            : s
+        )
+      );
+      setFolderChapId(newChapId);
+      setActiveItemId(srcId);
+      setActiveSourceId(srcId);
+      setActiveBookmarkFolderId(null);
+      setShowAddPanel(true);
+      return;
+    }
+    // Root level: create Subject + direct Save File and open it immediately
+    const newSubjId = makeSaveId();
+    const newChapId = makeSaveId();
+    const srcId = makeSaveId();
+    setSubjects((prev) => [
+      ...prev,
+      {
+        id: newSubjId,
+        name: "My Saves",
+        expanded: true,
+        chapters: [{ id: newChapId, name: "General", expanded: true, sources: [{ id: srcId, name: "New Save File" }] }],
+      },
+    ]);
+    setFolderSubjId(newSubjId);
+    setFolderChapId(newChapId);
+    setActiveItemId(srcId);
+    setActiveSourceId(srcId);
+    setActiveBookmarkFolderId(null);
+    setShowAddPanel(true);
+  }, []);
+
+  const pasteSavesItem = (targetSubjId?: string, targetChapId?: string) => {
+    if (!clipboardItem) return;
+    if (clipboardItem.kind === "subj") {
+      const cloned: QuestionSubject = {
+        ...clipboardItem.data,
+        id: makeSaveId(),
+        name: `${clipboardItem.data.name} (Copy)`,
+        chapters: clipboardItem.data.chapters.map((c) => ({
+          ...c,
+          id: makeSaveId(),
+          sources: c.sources.map((src) => ({ ...src, id: makeSaveId() })),
+        })),
+      };
+      setSubjects((prev) => [...prev, cloned]);
+      return;
+    }
+    if (clipboardItem.kind === "chap") {
+      const destSubj = targetSubjId ?? folderSubjId;
+      if (!destSubj) return;
+      const cloned: QuestionChapter = {
+        ...clipboardItem.data,
+        id: makeSaveId(),
+        name: `${clipboardItem.data.name} (Copy)`,
+        sources: clipboardItem.data.sources.map((src) => ({ ...src, id: makeSaveId() })),
+      };
+      setSubjects((prev) =>
+        prev.map((s) => (s.id === destSubj ? { ...s, chapters: [...s.chapters, cloned] } : s))
+      );
+      return;
+    }
+    if (clipboardItem.kind === "src") {
+      const destSubj = targetSubjId ?? folderSubjId;
+      const destChap = targetChapId ?? folderChapId;
+      if (!destSubj || !destChap) return;
+      const cloned: QuestionSource = { id: makeSaveId(), name: `${clipboardItem.data.name} (Copy)` };
+      setSubjects((prev) =>
+        prev.map((s) =>
+          s.id === destSubj
+            ? {
+                ...s,
+                chapters: s.chapters.map((c) =>
+                  c.id === destChap ? { ...c, sources: [...c.sources, cloned] } : c
+                ),
+              }
+            : s
+        )
+      );
+    }
+  };
+
+  const executeSavesMove = (destId: string) => {
+    if (!moveTarget) return;
+    if (moveTarget.kind === "chap") {
+      const [destSubjId] = destId.split("::");
+      if (!destSubjId || destSubjId === moveTarget.subjId) return;
+      setSubjects((prev) => {
+        let moved: QuestionChapter | null = null;
+        const stripped = prev.map((s) => {
+          if (s.id !== moveTarget.subjId) return s;
+          const found = s.chapters.find((c) => c.id === moveTarget.chapId);
+          if (found) moved = found;
+          return { ...s, chapters: s.chapters.filter((c) => c.id !== moveTarget.chapId) };
+        });
+        if (!moved) return prev;
+        return stripped.map((s) =>
+          s.id === destSubjId ? { ...s, chapters: [...s.chapters, moved!] } : s
+        );
+      });
+    } else {
+      const [destSubjId, destChapId] = destId.split("::");
+      if (!destSubjId || !destChapId) return;
+      setSubjects((prev) => {
+        let moved: QuestionSource | null = null;
+        const stripped = prev.map((s) =>
+          s.id !== moveTarget.subjId
+            ? s
+            : {
+                ...s,
+                chapters: s.chapters.map((c) => {
+                  if (c.id !== moveTarget.chapId) return c;
+                  const found = c.sources.find((src) => src.id === moveTarget.srcId);
+                  if (found) moved = found;
+                  return { ...c, sources: c.sources.filter((src) => src.id !== moveTarget.srcId) };
+                }),
+              }
+        );
+        if (!moved) return prev;
+        return stripped.map((s) =>
+          s.id !== destSubjId
+            ? s
+            : {
+                ...s,
+                chapters: s.chapters.map((c) =>
+                  c.id === destChapId ? { ...c, sources: [...c.sources, moved!] } : c
+                ),
+              }
+        );
+      });
+    }
+  };
+
+  const savesMoveDestinations: MoveDestination[] = useMemo(() => {
+    if (!moveTarget) return [];
+    const list: MoveDestination[] = [];
+    subjects.forEach((s) => {
+      if (moveTarget.kind === "chap") {
+        if (s.id !== moveTarget.subjId) {
+          list.push({ id: s.id, label: s.name, subLabel: "Subject Folder", depth: 0 });
+        }
+      } else {
+        s.chapters.forEach((c) => {
+          if (s.id === moveTarget.subjId && c.id === moveTarget.chapId) return;
+          list.push({ id: `${s.id}::${c.id}`, label: c.name, subLabel: s.name, depth: 0 });
+        });
+      }
+    });
+    return list;
+  }, [moveTarget, subjects]);
+
   const addSubject = useCallback(() => {
     const id = Date.now().toString();
     const newSubjects = [...subjects, { id, name: "New Subject", expanded: true, chapters: [] }];
@@ -1174,11 +1383,15 @@ export default function SavesPage() {
                   <FolderPlus className="h-3.5 w-3.5 text-primary" />
                   <span>New Chapter</span>
                 </Button>
+                <Button size="sm" onClick={() => currentFolderSubj && addFileDirectlySaves(currentFolderSubj.id)} className="h-8 gap-1.5 text-xs font-semibold">
+                  <FilePlus className="h-3.5 w-3.5" />
+                  <span>Add File</span>
+                </Button>
               </div>
             ) : (
               <Button size="sm" onClick={() => currentFolderSubj && currentFolderChap && addSource(currentFolderSubj.id, currentFolderChap.id)} className="h-8 gap-1.5 text-xs">
                 <FilePlus className="h-3.5 w-3.5" />
-                <span>New Source</span>
+                <span>Add File</span>
               </Button>
             )}
 
@@ -1216,8 +1429,37 @@ export default function SavesPage() {
           </div>
         </div>
 
-        {/* Main Grid View */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {/* Main Grid View — Right-click (PC) or hold 2s (Phone) */}
+        <div
+          className="flex-1 overflow-y-auto p-4 sm:p-6"
+          {...makeContextMenuTriggers((x, y) => {
+            const items = !folderSubjId
+              ? [
+                  { label: "Create Folder", icon: FolderPlus, onClick: addSubject },
+                  { label: "Add File / Save Bank", icon: FilePlus, onClick: () => addFileDirectlySaves() },
+                  ...(clipboardItem?.kind === "subj"
+                    ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteSavesItem(), dividerBefore: true }]
+                    : []),
+                ]
+              : !folderChapId && currentFolderSubj
+                ? [
+                    { label: "Create Sub-folder", icon: FolderPlus, onClick: () => addChapter(currentFolderSubj.id) },
+                    { label: "Add File / Save Bank", icon: FilePlus, onClick: () => addFileDirectlySaves(currentFolderSubj.id) },
+                    ...(clipboardItem?.kind === "chap"
+                      ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteSavesItem(currentFolderSubj.id), dividerBefore: true }]
+                      : []),
+                  ]
+                : currentFolderSubj && currentFolderChap
+                  ? [
+                      { label: "Add File / Source", icon: FilePlus, onClick: () => addSource(currentFolderSubj.id, currentFolderChap.id) },
+                      ...(clipboardItem?.kind === "src"
+                        ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteSavesItem(currentFolderSubj.id, currentFolderChap.id), dividerBefore: true }]
+                        : []),
+                    ]
+                  : [];
+            if (items.length > 0) setCtxMenu({ x, y, title: "Saves Actions", items });
+          }, false)}
+        >
           {/* If searching */}
           {folderSearch.trim() !== "" ? (
             <div>
@@ -1309,6 +1551,21 @@ export default function SavesPage() {
                       <div
                         key={sub.id}
                         onClick={() => setFolderSubjId(sub.id)}
+                        {...makeContextMenuTriggers((x, y) => {
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: sub.name,
+                            items: [
+                              { label: "Open Folder", icon: FolderOpen, onClick: () => setFolderSubjId(sub.id) },
+                              { label: "Add File", icon: FilePlus, onClick: () => addFileDirectlySaves(sub.id) },
+                              { label: "Add Sub-folder", icon: FolderPlus, onClick: () => addChapter(sub.id) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(sub.id); setRenameVal(sub.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "subj", data: sub }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSubject(sub.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -1388,6 +1645,22 @@ export default function SavesPage() {
                       <div
                         key={chap.id}
                         onClick={() => setFolderChapId(chap.id)}
+                        {...makeContextMenuTriggers((x, y) => {
+                          if (!currentFolderSubj) return;
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: chap.name,
+                            items: [
+                              { label: "Open Folder", icon: FolderOpen, onClick: () => setFolderChapId(chap.id) },
+                              { label: "Add File / Source", icon: FilePlus, onClick: () => addSource(currentFolderSubj.id, chap.id) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(chap.id); setRenameVal(chap.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "chap", data: chap }) },
+                              { label: "Move", icon: FolderInput, onClick: () => setMoveTarget({ kind: "chap", subjId: currentFolderSubj.id, chapId: chap.id, name: chap.name }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteChapter(currentFolderSubj.id, chap.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -1470,6 +1743,20 @@ export default function SavesPage() {
                           setActiveSourceId(src.id);
                           setActiveBookmarkFolderId(null);
                         }}
+                        {...makeContextMenuTriggers((x, y) => {
+                          if (!currentFolderSubj || !currentFolderChap) return;
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: src.name,
+                            items: [
+                              { label: "Rename", icon: Pencil, onClick: () => { setRenamingId(src.id); setRenameVal(src.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "src", data: src }) },
+                              { label: "Move", icon: FolderInput, onClick: () => setMoveTarget({ kind: "src", subjId: currentFolderSubj.id, chapId: currentFolderChap.id, srcId: src.id, name: src.name }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSource(currentFolderSubj.id, currentFolderChap.id, src.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -2007,6 +2294,15 @@ export default function SavesPage() {
           </>
         )}
       </AnimatePresence>
+      <FloatingContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
+      <DestinationPickerModal
+        open={!!moveTarget}
+        title="Move to Folder"
+        itemName={moveTarget?.name ?? ""}
+        destinations={savesMoveDestinations}
+        onClose={() => setMoveTarget(null)}
+        onSelect={executeSavesMove}
+      />
       </motion.div>
     </>
   );

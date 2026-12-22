@@ -47,9 +47,19 @@ import {
   LayoutGrid,
   ListTree,
   Layers,
-  File
+  File,
+  Copy,
+  FolderInput,
+  ClipboardPaste
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  FloatingContextMenu,
+  DestinationPickerModal,
+  makeContextMenuTriggers,
+  type ContextMenuState,
+  type MoveDestination,
+} from "@/components/shared/ItemContextMenu";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Tool =
@@ -810,6 +820,18 @@ export default function PDFPage() {
   const [folderSecId, setFolderSecId] = useState<string | null>(null);
   const [folderSubId, setFolderSubId] = useState<string | null>(null);
   const [folderSearch, setFolderSearch] = useState("");
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const [clipboardItem, setClipboardItem] = useState<
+    | { kind: "section"; data: PDFSection }
+    | { kind: "sub"; data: PDFSubsection }
+    | { kind: "subsub"; data: PDFSubSubsection }
+    | null
+  >(null);
+  const [moveTarget, setMoveTarget] = useState<
+    | { kind: "sub"; sectionId: string; subId: string; name: string }
+    | { kind: "subsub"; sectionId: string; subId: string; subSubId: string; name: string }
+    | null
+  >(null);
   const [showMobileSidebar, setShowMobileSidebar] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 768 : false,
   );
@@ -1561,18 +1583,238 @@ export default function PDFPage() {
   }, []);
 
   // ── Sections management ──────────────────────────────────────────────────────
+  const makeId = () => `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
   const addSection = () => {
-    const id = Date.now().toString();
+    const id = makeId();
     setSections((prev) => [
       ...prev,
-      { id, name: "New Section", expanded: true, subsections: [] },
+      { id, name: "New Folder", expanded: true, subsections: [] },
     ]);
     setRenamingId(id);
-    setRenameVal("New Section");
+    setRenameVal("New Folder");
   };
 
+  const addFileDirectly = (sectionId?: string, subId?: string) => {
+    if (sectionId && subId) {
+      const id = makeId();
+      setSections((prev) =>
+        prev.map((s) =>
+          s.id === sectionId
+            ? {
+                ...s,
+                subsections: s.subsections.map((sub) =>
+                  sub.id === subId
+                    ? { ...sub, subsubsections: [...sub.subsubsections, { id, name: "New File" }] }
+                    : sub
+                ),
+              }
+            : s
+        )
+      );
+      setUploadTarget({ sectionId, subId, subSubId: id });
+      return;
+    }
+    if (sectionId) {
+      const id = makeId();
+      setSections((prev) =>
+        prev.map((s) =>
+          s.id === sectionId
+            ? {
+                ...s,
+                subsections: [
+                  ...s.subsections,
+                  { id, name: "New File", expanded: true, subsubsections: [] },
+                ],
+              }
+            : s
+        )
+      );
+      setUploadTarget({ sectionId, subId: id });
+      return;
+    }
+    // Root level: create a clean container folder + direct file item and open Upload immediately
+    const secId = makeId();
+    const newSubId = makeId();
+    setSections((prev) => [
+      ...prev,
+      {
+        id: secId,
+        name: "My Files",
+        expanded: true,
+        subsections: [{ id: newSubId, name: "New File", expanded: true, subsubsections: [] }],
+      },
+    ]);
+    setFolderSecId(secId);
+    setUploadTarget({ sectionId: secId, subId: newSubId });
+  };
+
+  const pasteInto = (targetSecId?: string, targetSubId?: string) => {
+    if (!clipboardItem) return;
+    if (clipboardItem.kind === "section") {
+      const cloned: PDFSection = {
+        ...clipboardItem.data,
+        id: makeId(),
+        name: `${clipboardItem.data.name} (Copy)`,
+        subsections: clipboardItem.data.subsections.map((sub) => ({
+          ...sub,
+          id: makeId(),
+          subsubsections: sub.subsubsections.map((ss) => ({ ...ss, id: makeId() })),
+        })),
+      };
+      setSections((prev) => [...prev, cloned]);
+      return;
+    }
+    if (clipboardItem.kind === "sub") {
+      const destSec = targetSecId ?? folderSecId;
+      if (!destSec) return;
+      const cloned: PDFSubsection = {
+        ...clipboardItem.data,
+        id: makeId(),
+        name: `${clipboardItem.data.name} (Copy)`,
+        subsubsections: clipboardItem.data.subsubsections.map((ss) => ({ ...ss, id: makeId() })),
+      };
+      setSections((prev) =>
+        prev.map((s) => (s.id === destSec ? { ...s, subsections: [...s.subsections, cloned] } : s))
+      );
+      return;
+    }
+    if (clipboardItem.kind === "subsub") {
+      const destSec = targetSecId ?? folderSecId;
+      const destSub = targetSubId ?? folderSubId;
+      if (!destSec) return;
+      if (destSub) {
+        const cloned: PDFSubSubsection = {
+          ...clipboardItem.data,
+          id: makeId(),
+          name: `${clipboardItem.data.name} (Copy)`,
+        };
+        setSections((prev) =>
+          prev.map((s) =>
+            s.id === destSec
+              ? {
+                  ...s,
+                  subsections: s.subsections.map((sub) =>
+                    sub.id === destSub ? { ...sub, subsubsections: [...sub.subsubsections, cloned] } : sub
+                  ),
+                }
+              : s
+          )
+        );
+      } else {
+        // Paste directly into a Level 1 folder as a direct file (no mandatory subfolder!)
+        const clonedSub: PDFSubsection = {
+          id: makeId(),
+          name: `${clipboardItem.data.name} (Copy)`,
+          expanded: true,
+          pdfKey: clipboardItem.data.pdfKey,
+          pdfName: clipboardItem.data.pdfName,
+          pdfUrl: clipboardItem.data.pdfUrl,
+          imageKey: clipboardItem.data.imageKey,
+          imageName: clipboardItem.data.imageName,
+          fileType: clipboardItem.data.fileType,
+          subsubsections: [],
+        };
+        setSections((prev) =>
+          prev.map((s) => (s.id === destSec ? { ...s, subsections: [...s.subsections, clonedSub] } : s))
+        );
+      }
+    }
+  };
+
+  const executePdfMove = (destId: string) => {
+    if (!moveTarget) return;
+    if (moveTarget.kind === "sub") {
+      const [destSecId] = destId.split("::");
+      if (!destSecId || destSecId === moveTarget.sectionId) return;
+      setSections((prev) => {
+        let moved: PDFSubsection | null = null;
+        const stripped = prev.map((s) => {
+          if (s.id !== moveTarget.sectionId) return s;
+          const found = s.subsections.find((sub) => sub.id === moveTarget.subId);
+          if (found) moved = found;
+          return { ...s, subsections: s.subsections.filter((sub) => sub.id !== moveTarget.subId) };
+        });
+        if (!moved) return prev;
+        return stripped.map((s) =>
+          s.id === destSecId ? { ...s, subsections: [...s.subsections, moved!] } : s
+        );
+      });
+    } else {
+      const [destSecId, destSubId] = destId.split("::");
+      if (!destSecId) return;
+      setSections((prev) => {
+        let moved: PDFSubSubsection | null = null;
+        const stripped = prev.map((s) =>
+          s.id !== moveTarget.sectionId
+            ? s
+            : {
+                ...s,
+                subsections: s.subsections.map((sub) => {
+                  if (sub.id !== moveTarget.subId) return sub;
+                  const found = sub.subsubsections.find((ss) => ss.id === moveTarget.subSubId);
+                  if (found) moved = found;
+                  return {
+                    ...sub,
+                    subsubsections: sub.subsubsections.filter((ss) => ss.id !== moveTarget.subSubId),
+                  };
+                }),
+              }
+        );
+        if (!moved) return prev;
+        if (destSubId) {
+          return stripped.map((s) =>
+            s.id !== destSecId
+              ? s
+              : {
+                  ...s,
+                  subsections: s.subsections.map((sub) =>
+                    sub.id === destSubId
+                      ? { ...sub, subsubsections: [...sub.subsubsections, moved!] }
+                      : sub
+                  ),
+                }
+          );
+        }
+        // Moving file directly into a Level 1 Section folder!
+        const movedItem = moved as PDFSubSubsection;
+        const asSub: PDFSubsection = {
+          id: movedItem.id,
+          name: movedItem.name,
+          expanded: true,
+          pdfKey: movedItem.pdfKey,
+          pdfName: movedItem.pdfName,
+          pdfUrl: movedItem.pdfUrl,
+          imageKey: movedItem.imageKey,
+          imageName: movedItem.imageName,
+          fileType: movedItem.fileType,
+          subsubsections: [],
+        };
+        return stripped.map((s) =>
+          s.id === destSecId ? { ...s, subsections: [...s.subsections, asSub] } : s
+        );
+      });
+    }
+  };
+
+  const pdfMoveDestinations: MoveDestination[] = useMemo(() => {
+    if (!moveTarget) return [];
+    const list: MoveDestination[] = [];
+    sections.forEach((sec) => {
+      if (moveTarget.kind === "sub" && sec.id === moveTarget.sectionId) return;
+      list.push({ id: sec.id, label: sec.name, subLabel: "Main Folder", depth: 0 });
+      if (moveTarget.kind === "subsub") {
+        sec.subsections.forEach((sub) => {
+          if (sec.id === moveTarget.sectionId && sub.id === moveTarget.subId) return;
+          list.push({ id: `${sec.id}::${sub.id}`, label: sub.name, subLabel: sec.name, depth: 1 });
+        });
+      }
+    });
+    return list;
+  }, [moveTarget, sections]);
+
   const addSubsection = (sectionId: string) => {
-    const id = Date.now().toString();
+    const id = makeId();
     setSections((prev) =>
       prev.map((s) =>
         s.id === sectionId
@@ -1856,9 +2098,13 @@ export default function PDFPage() {
                   <FolderPlus className="h-3.5 w-3.5 text-primary" />
                   <span>New Sub-folder</span>
                 </Button>
+                <Button size="sm" onClick={() => currentFolderSec && addFileDirectly(currentFolderSec.id)} className="h-8 gap-1.5 text-xs font-semibold">
+                  <FilePlus className="h-3.5 w-3.5" />
+                  <span>Add File</span>
+                </Button>
               </div>
             ) : (
-              <Button size="sm" onClick={() => currentFolderSec && currentFolderSub && addSubSubsection(currentFolderSec.id, currentFolderSub.id)} className="h-8 gap-1.5 text-xs">
+              <Button size="sm" onClick={() => currentFolderSec && currentFolderSub && addFileDirectly(currentFolderSec.id, currentFolderSub.id)} className="h-8 gap-1.5 text-xs">
                 <FilePlus className="h-3.5 w-3.5" />
                 <span>Add File</span>
               </Button>
@@ -1892,8 +2138,37 @@ export default function PDFPage() {
           </div>
         </div>
 
-        {/* Main Grid View */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {/* Main Grid View — Right-click (PC) or hold 2s (Phone) for Create Folder / Add File */}
+        <div
+          className="flex-1 overflow-y-auto p-4 sm:p-6"
+          {...makeContextMenuTriggers((x, y) => {
+            const items = !folderSecId
+              ? [
+                  { label: "Create Folder", icon: FolderPlus, onClick: addSection },
+                  { label: "Add File (PDF / Image)", icon: FilePlus, onClick: () => addFileDirectly() },
+                  ...(clipboardItem?.kind === "section"
+                    ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteInto(), dividerBefore: true }]
+                    : []),
+                ]
+              : !folderSubId && currentFolderSec
+                ? [
+                    { label: "Create Folder", icon: FolderPlus, onClick: () => addSubsection(currentFolderSec.id) },
+                    { label: "Add File (PDF / Image)", icon: FilePlus, onClick: () => addFileDirectly(currentFolderSec.id) },
+                    ...(clipboardItem && clipboardItem.kind !== "section"
+                      ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteInto(currentFolderSec.id), dividerBefore: true }]
+                      : []),
+                  ]
+                : currentFolderSec && currentFolderSub
+                  ? [
+                      { label: "Add File (PDF / Image)", icon: FilePlus, onClick: () => addFileDirectly(currentFolderSec.id, currentFolderSub.id) },
+                      ...(clipboardItem?.kind === "subsub"
+                        ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteInto(currentFolderSec.id, currentFolderSub.id), dividerBefore: true }]
+                        : []),
+                    ]
+                  : [];
+            if (items.length > 0) setCtxMenu({ x, y, title: "PDF Actions", items });
+          }, false)}
+        >
           {/* If searching */}
           {folderSearch.trim() !== "" ? (
             <div>
@@ -1978,6 +2253,21 @@ export default function PDFPage() {
                       <div
                         key={sec.id}
                         onClick={() => setFolderSecId(sec.id)}
+                        {...makeContextMenuTriggers((x, y) => {
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: sec.name,
+                            items: [
+                              { label: "Open Folder", icon: FolderOpen, onClick: () => setFolderSecId(sec.id) },
+                              { label: "Add File", icon: FilePlus, onClick: () => addFileDirectly(sec.id) },
+                              { label: "Add Sub-folder", icon: FolderPlus, onClick: () => addSubsection(sec.id) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(sec.id); setRenameVal(sec.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "section", data: sec }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSection(sec.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -2065,6 +2355,22 @@ export default function PDFPage() {
                             setFolderSubId(sub.id);
                           }
                         }}
+                        {...makeContextMenuTriggers((x, y) => {
+                          if (!currentFolderSec) return;
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: sub.name,
+                            items: [
+                              { label: "Upload / Replace File", icon: Upload, onClick: () => setUploadTarget({ sectionId: currentFolderSec.id, subId: sub.id }) },
+                              { label: "Add Sub-folder", icon: FolderPlus, onClick: () => addSubSubsection(currentFolderSec.id, sub.id) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(sub.id); setRenameVal(sub.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "sub", data: sub }) },
+                              { label: "Move", icon: FolderInput, onClick: () => setMoveTarget({ kind: "sub", sectionId: currentFolderSec.id, subId: sub.id, name: sub.name }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSubsection(currentFolderSec.id, sub.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -2152,6 +2458,21 @@ export default function PDFPage() {
                       <div
                         key={ssub.id}
                         onClick={() => currentFolderSec && currentFolderSub && openLeafItem(currentFolderSec.id, currentFolderSub.id, ssub.id)}
+                        {...makeContextMenuTriggers((x, y) => {
+                          if (!currentFolderSec || !currentFolderSub) return;
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: ssub.name,
+                            items: [
+                              { label: "Upload / Replace", icon: Upload, onClick: () => setUploadTarget({ sectionId: currentFolderSec.id, subId: currentFolderSub.id, subSubId: ssub.id }) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(ssub.id); setRenameVal(ssub.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "subsub", data: ssub }) },
+                              { label: "Move", icon: FolderInput, onClick: () => setMoveTarget({ kind: "subsub", sectionId: currentFolderSec.id, subId: currentFolderSub.id, subSubId: ssub.id, name: ssub.name }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSubSubsection(currentFolderSec.id, currentFolderSub.id, ssub.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -2957,6 +3278,16 @@ export default function PDFPage() {
           />
         )}
       </AnimatePresence>
+
+      <FloatingContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
+      <DestinationPickerModal
+        open={!!moveTarget}
+        title="Move to Folder"
+        itemName={moveTarget?.name ?? ""}
+        destinations={pdfMoveDestinations}
+        onClose={() => setMoveTarget(null)}
+        onSelect={executePdfMove}
+      />
 
     </motion.div>
   );

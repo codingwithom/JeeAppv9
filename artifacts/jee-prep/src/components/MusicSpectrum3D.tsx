@@ -116,7 +116,31 @@ const TAILWIND_HUES: Record<string, number> = {
   yellow: 48, amber: 38, orange: 26, red: 0, rose: 348, pink: 330,
 };
 
+function hexToHslSimple(hex: string): { h: number; l: number } | null {
+  const m = hex.match(/#([0-9a-f]{6})/i);
+  if (!m) return null;
+  const r = parseInt(m[1].slice(0, 2), 16) / 255;
+  const g = parseInt(m[1].slice(2, 4), 16) / 255;
+  const b = parseInt(m[1].slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) / 2;
+  if (d === 0) return { h: 0, l };
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return { h, l };
+}
+
 function parseBackgroundTheme(hint: string): { isLight: boolean; hue: number | null } {
+  // Support direct custom hex colors from the RGB Color Wheel picker
+  const hexParsed = hexToHslSimple(hint);
+  if (hexParsed) {
+    return { isLight: hexParsed.l >= 0.56, hue: hexParsed.h };
+  }
+
   const shades = (hint.match(/-(100|200|300|400|500|600|700|800|900)\b/g) || []).map((s) =>
     Number(s.slice(1)),
   );
@@ -183,7 +207,7 @@ function harmonizeVibgyorIndex(
 ): number {
   if (bgHue === null) return sampleVibgyorHue(vibIdx);
   let candidate = sampleVibgyorHue(vibIdx);
-  const minSep = isLight ? 44 : 34;
+  const minSep = isLight ? 72 : 60; // Always keep spectrum distinct from playlist background
   if (hueDistance(candidate, bgHue) >= minSep) return candidate;
   // Step forward strictly along VIBGYOR until we reach a clear harmonious neighbor
   for (let step = 0.25; step <= 3.5; step += 0.25) {
@@ -604,8 +628,8 @@ export function MusicSpectrum3D({
         const targetShift = beatPulse * shiftOnBeat + pitchShift;
         colorShift += (targetShift - colorShift) * (targetShift > colorShift ? 0.35 : 0.11);
 
-        // Advance smoothly in exact VIBGYOR sequence (V -> I -> B -> G -> Y -> O -> R)
-        const beatStepSpeed = 0.08 + beatPulse * 0.42 + Math.max(0, totalEnergy - 0.15) * 0.16;
+        // Slow, fine, light RGB breathing along VIBGYOR (never harsh or matching playlist background)
+        const beatStepSpeed = 0.022 + beatPulse * 0.055 + Math.max(0, totalEnergy - 0.15) * 0.03;
         vibCursor = (vibCursor + dt * beatStepSpeed) % VIBGYOR_HUES.length;
 
         const targetGlow = Math.min(1, Math.max(beatPulse * masterAmp, (bassLevel * 0.72 + midLevel * 0.38 + trebleLevel * 0.18) * masterAmp));
@@ -618,10 +642,10 @@ export function MusicSpectrum3D({
         floorGlow += (0 - floorGlow) * 0.2;
       }
 
-      // ── 5. VIBGYOR-Ordered Palette Harmonized with Playlist Background ────
-      const vibBaseIdx = vibCursor + (spectralCentroid - 0.45) * 0.45;
+      // ── 5. Light, Fine RGB Palette Distinct from Playlist Background ──────
+      const vibBaseIdx = vibCursor + (spectralCentroid - 0.45) * 0.18;
       const baseHue = harmonizeVibgyorIndex(vibBaseIdx, bgHue, isLightBg);
-      const sat = isLightBg ? Math.min(0.96, saturation) : saturation;
+      const sat = isLightBg ? Math.min(0.76, saturation * 0.85) : Math.min(0.80, saturation * 0.88);
 
       // ── 6. Render Silky Continuous Sub-Row Halftone Dot Matrix ────────────
       ctx.clearRect(0, 0, cssW, cssH);

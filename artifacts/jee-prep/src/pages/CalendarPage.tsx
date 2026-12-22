@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Section3DAccent } from "@/components/Section3DAccent";
+import { FloatingContextMenu, type ContextMenuState } from "@/components/shared/ItemContextMenu";
 
 interface CalEvent {
   id: string;
@@ -153,23 +154,15 @@ function EventModal({
         style={{ perspective: "900px" }}
         className="relative bg-card/95 backdrop-blur-xl border border-border rounded-3xl shadow-2xl w-full max-w-md z-10 overflow-hidden"
       >
-        {/* Dynamic color-tinted accent strip */}
-        <motion.div
-          animate={{ backgroundColor: color }}
-          transition={{ duration: 0.25 }}
-          className="h-1.5 w-full"
-        />
+        {/* Clean neutral modal header accent (does not recolor the menu itself) */}
+        <div className="h-1 w-full bg-border/60" />
 
         <div className="p-5 sm:p-6">
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-3">
-              <motion.div
-                animate={{ backgroundColor: `${color}22`, borderColor: `${color}55` }}
-                transition={{ duration: 0.25 }}
-                className="h-9 w-9 rounded-xl border flex items-center justify-center"
-              >
-                <Clock className="h-4 w-4" style={{ color }} />
-              </motion.div>
+              <div className="h-9 w-9 rounded-xl border border-border bg-muted/70 flex items-center justify-center">
+                <Clock className="h-4 w-4 text-primary" />
+              </div>
               <div>
                 <h3 className="text-base font-bold text-foreground font-display leading-tight">
                   {event ? "Edit Event" : "New Event"}
@@ -710,6 +703,7 @@ function WeekView({
   onSlotClick,
   onEventClick,
   onEventUpdate,
+  onEventDelete,
   getEventStatus,
 }: {
   date: Date;
@@ -717,9 +711,12 @@ function WeekView({
   onSlotClick: (d: Date) => void;
   onEventClick: (ev: CalEvent) => void;
   onEventUpdate: (ev: CalEvent) => void;
+  onEventDelete?: (eventId: string) => void;
   getEventStatus?: (eventId: string) => EventStatus | undefined;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const DAY_HEIGHT = 24 * CELL_H;
 
   const [dragOffsetHour, setDragOffsetHour] = useState(0);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -740,12 +737,21 @@ function WeekView({
   const nowHour = today.getHours() + today.getMinutes() / 60;
   const isToday = (d: Date) => d.toDateString() === today.toDateString();
 
-  // Scroll to 7am on first render
+  // Start in the middle 24h cycle at 7am so scrolling up/down loops seamlessly 12->1->...->12
   const didScroll = useRef(false);
   if (!didScroll.current && scrollRef.current) {
-    scrollRef.current.scrollTop = 7 * CELL_H;
+    scrollRef.current.scrollTop = DAY_HEIGHT + 7 * CELL_H;
     didScroll.current = true;
   }
+
+  const handleCyclicScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollTop < DAY_HEIGHT * 0.15) {
+      el.scrollTop += DAY_HEIGHT;
+    } else if (el.scrollTop > DAY_HEIGHT * 1.85) {
+      el.scrollTop -= DAY_HEIGHT;
+    }
+  };
 
   const eventsForDay = (d: Date) => {
     const dS = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -787,9 +793,14 @@ function WeekView({
         ))}
       </div>
 
-      {/* Scrollable grid */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
-        <div className="flex relative" style={{ height: `${24 * CELL_H}px` }}>
+      {/* Infinite Cyclic 24-Hour Scrollable Grid (repeats 1..12 continuously) */}
+      <div
+        ref={scrollRef}
+        onScroll={handleCyclicScroll}
+        className="flex-1 overflow-y-auto overflow-x-hidden"
+      >
+        {[0, 1, 2].map((cycle) => (
+        <div key={cycle} className="flex relative" style={{ height: `${DAY_HEIGHT}px` }}>
           {/* Time labels */}
           <div className="w-12 shrink-0 relative">
             {hours.map((h) => (
@@ -799,7 +810,7 @@ function WeekView({
                 style={{ top: h * CELL_H - 7 }}
               >
                 {h === 0
-                  ? ""
+                  ? "12am"
                   : `${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}`}
               </div>
             ))}
@@ -855,6 +866,19 @@ function WeekView({
                     }
                     onSlotClick(d);
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const d = new Date(day);
+                    d.setHours(h, 0, 0, 0);
+                    setCtxMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      items: [
+                        { label: "Create", icon: Plus, onClick: () => onSlotClick(d) },
+                      ],
+                    });
+                  }}
                 />
               ))}
 
@@ -900,6 +924,20 @@ function WeekView({
                     onClick={(e) => {
                       e.stopPropagation();
                       onEventClick(ev);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const d = new Date(evStart);
+                      setCtxMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        title: ev.title,
+                        items: [
+                          { label: "Create", icon: Plus, onClick: () => onSlotClick(d) },
+                          { label: "Delete", icon: Trash2, destructive: true, onClick: () => onEventDelete?.(ev.id) },
+                        ],
+                      });
                     }}
                   >
                     <div className="p-1 h-full flex flex-col overflow-hidden pointer-events-none">
@@ -1010,7 +1048,9 @@ function WeekView({
             </div>
           ))}
         </div>
+        ))}
       </div>
+      <FloatingContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
     </div>
   );
 }
@@ -1459,6 +1499,7 @@ export default function CalendarPage() {
             onSlotClick={(d) => setModal({ defaultDate: d })}
             onEventClick={(ev) => setModal({ event: ev })}
             onEventUpdate={updateEvent}
+            onEventDelete={deleteEvent}
             getEventStatus={getEventStatus}
           />
         )}

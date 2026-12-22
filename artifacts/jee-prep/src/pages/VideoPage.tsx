@@ -56,20 +56,43 @@ import {
   ArrowLeft,
   LayoutGrid,
   ListTree,
-  Layers
+  Layers,
+  Copy,
+  FolderInput,
+  ClipboardPaste,
+  ListVideo,
+  GripVertical,
+  ChevronUp
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { loadYouTubeApi } from "@/lib/youtube-api";
 import { Section3DAccent } from "@/components/Section3DAccent";
+import {
+  FloatingContextMenu,
+  DestinationPickerModal,
+  makeContextMenuTriggers,
+  type ContextMenuState,
+  type MoveDestination,
+} from "@/components/shared/ItemContextMenu";
 
 // Removed global visibilitychange spoofing — it broke timers/autosave across the entire app
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+interface PlaylistVideoItem {
+  id: string;
+  title: string;
+  thumbnail?: string;
+  duration?: number;
+}
+
 interface VideoLeafData {
   type: "local" | "youtube" | "url";
   fileKey?: string;
   fileName?: string;
   url?: string;
+  playlistId?: string;
+  playlistTitle?: string;
+  playlistVideos?: PlaylistVideoItem[];
 }
 
 interface VideoSubSubsection {
@@ -138,6 +161,15 @@ function getYouTubeId(url: string): string | null {
     if (m) return m[1];
   }
   return null;
+}
+
+function getYouTubePlaylistId(url: string): string | null {
+  try {
+    const m = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
 }
 
 function getYouTubeWatchUrl(videoId: string): string {
@@ -497,8 +529,9 @@ function VideoUploadModal({
     }
     if (tab === "youtube") {
       const id = getYouTubeId(inputUrl.trim());
-      if (!id) {
-        setErr("Could not extract YouTube video ID. Check the URL.");
+      const plId = getYouTubePlaylistId(inputUrl.trim());
+      if (!id && !plId) {
+        setErr("Could not extract YouTube video or playlist ID. Check the URL.");
         return;
       }
       onYoutube(inputUrl.trim());
@@ -1476,6 +1509,18 @@ export default function VideoPage() {
   const [folderSecId, setFolderSecId] = useState<string | null>(null);
   const [folderSubId, setFolderSubId] = useState<string | null>(null);
   const [folderSearch, setFolderSearch] = useState("");
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const [clipboardItem, setClipboardItem] = useState<
+    | { kind: "section"; data: VideoSection }
+    | { kind: "sub"; data: VideoSubsection }
+    | { kind: "subsub"; data: VideoSubSubsection }
+    | null
+  >(null);
+  const [moveTarget, setMoveTarget] = useState<
+    | { kind: "sub"; sectionId: string; subId: string; name: string }
+    | { kind: "subsub"; sectionId: string; subId: string; subSubId: string; name: string }
+    | null
+  >(null);
 
   const currentFolderSec = useMemo(() => sections.find((s) => s.id === folderSecId), [sections, folderSecId]);
   const currentFolderSub = useMemo(() => currentFolderSec?.subsections.find((sub) => sub.id === folderSubId), [currentFolderSec, folderSubId]);
@@ -1536,6 +1581,11 @@ export default function VideoPage() {
   const [showYouTubeSearch, setShowYouTubeSearch] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showAB, setShowAB] = useState(false);
+  const [showPlaylistPanel, setShowPlaylistPanel] = useState(false);
+  const [activePlaylistVideoId, setActivePlaylistVideoId] = useState<string | null>(null);
+  const [playlistLoading, setPlaylistLoading] = useState(false);
+  const [editingPlaylistVidId, setEditingPlaylistVidId] = useState<string | null>(null);
+  const [editingPlaylistTitle, setEditingPlaylistTitle] = useState("");
   const [loopAB, setLoopAB] = useState<[number, number] | null>(null);
   const loopABRef = useRef(loopAB);
   useEffect(() => { loopABRef.current = loopAB; }, [loopAB]);
@@ -1613,16 +1663,199 @@ export default function VideoPage() {
     }
   }, [showAB, duration]);
 
+  const activeLeafInfo = useMemo(() => {
+    if (!activeLeafId) return null;
+    for (const sec of sections) {
+      for (const sub of sec.subsections) {
+        if (sub.id === activeLeafId) return { video: sub.video, name: sub.name };
+        for (const ss of sub.subsubsections) {
+          if (ss.id === activeLeafId) return { video: ss.video, name: ss.name };
+        }
+      }
+    }
+    return null;
+  }, [sections, activeLeafId]);
+
+  const activePlaylistVideos = activeLeafInfo?.video?.playlistVideos ?? [];
+  const hasPlaylist = activePlaylistVideos.length > 0;
+  const effectivePlaylistVideoId = hasPlaylist
+    ? (activePlaylistVideoId && activePlaylistVideos.some((v) => v.id === activePlaylistVideoId)
+        ? activePlaylistVideoId
+        : (getYouTubeId(activeLeafInfo?.video?.url ?? "") || activePlaylistVideos[0].id))
+    : null;
+
+  // Isolated notes key: single video uses leafId (backward compatible),
+  // playlist video uses `${leafId}::yt::${videoId}` so notes NEVER mix/merge!
+  const activeNotesKey = activeLeafId
+    ? (effectivePlaylistVideoId ? `${activeLeafId}::yt::${effectivePlaylistVideoId}` : activeLeafId)
+    : null;
+
   const notes: NoteBlock[] =
-    (activeLeafId ? allNotes[activeLeafId] : null) ?? [];
+    (activeNotesKey ? allNotes[activeNotesKey] : null) ?? [];
 
   function setNotes(updater: (prev: NoteBlock[]) => NoteBlock[]) {
-    if (!activeLeafId) return;
+    if (!activeNotesKey) return;
     setAllNotes((prev) => ({
       ...prev,
-      [activeLeafId]: updater(prev[activeLeafId] ?? []),
+      [activeNotesKey]: updater(prev[activeNotesKey] ?? []),
     }));
   }
+
+  // Close playlist drawer if switching to a single video without a playlist
+  useEffect(() => {
+    if (!hasPlaylist && showPlaylistPanel) {
+      setShowPlaylistPanel(false);
+    }
+  }, [hasPlaylist, showPlaylistPanel]);
+
+  const handleSelectPlaylistVideo = (videoItem: PlaylistVideoItem) => {
+    if (!activeLeafId) return;
+    setActivePlaylistVideoId(videoItem.id);
+    const target = findLeafTarget(activeLeafId);
+    if (target) {
+      applyVideoToLeaf(target, {
+        ...activeLeafInfo?.video,
+        type: "youtube",
+        url: getYouTubeWatchUrl(videoItem.id),
+        fileName: videoItem.title,
+      });
+    }
+    setVideoTitle(videoItem.title);
+  };
+
+  const handleReorderPlaylistVideos = (newOrder: PlaylistVideoItem[]) => {
+    if (!activeLeafId || !activeLeafInfo?.video) return;
+    const target = findLeafTarget(activeLeafId);
+    if (!target) return;
+    applyVideoToLeaf(target, {
+      ...activeLeafInfo.video,
+      playlistVideos: newOrder,
+    });
+  };
+
+  const handleMovePlaylistVideo = (idx: number, delta: -1 | 1) => {
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= activePlaylistVideos.length) return;
+    const copy = [...activePlaylistVideos];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(nextIdx, 0, moved);
+    handleReorderPlaylistVideos(copy);
+  };
+
+  const commitPlaylistVideoRename = () => {
+    const vidId = editingPlaylistVidId;
+    const trimmed = editingPlaylistTitle.trim();
+    setEditingPlaylistVidId(null);
+    if (!vidId || !trimmed || !activeLeafId || !activeLeafInfo?.video) return;
+    const target = findLeafTarget(activeLeafId);
+    if (!target) return;
+    const updated = activePlaylistVideos.map((v) =>
+      v.id === vidId ? { ...v, title: trimmed } : v
+    );
+    applyVideoToLeaf(target, {
+      ...activeLeafInfo.video,
+      ...(effectivePlaylistVideoId === vidId ? { fileName: trimmed } : {}),
+      playlistVideos: updated,
+    });
+    if (effectivePlaylistVideoId === vidId) {
+      setVideoTitle(trimmed);
+    }
+  };
+
+  const handlePasteUrlOrPlaylist = async (url: string, target: { sectionId: string; subId: string; subSubId?: string }) => {
+    const trimmed = url.trim();
+    const plId = getYouTubePlaylistId(trimmed);
+    const directVideoId = getYouTubeId(trimmed);
+    const isRealPlaylist = Boolean(
+      plId && !plId.startsWith("RD") && plId !== "WL" && plId !== "LL"
+    );
+
+    if (isRealPlaylist && plId) {
+      setPlaylistLoading(true);
+      try {
+        let playlistTitle = "YouTube Playlist";
+        let items: PlaylistVideoItem[] = [];
+
+        // 1. Primary: Same /api/media-info endpoint used by MusicPage
+        try {
+          const res = await fetch(`/api/media-info?url=${encodeURIComponent(trimmed)}`);
+          if (res.ok) {
+            const json = await res.json();
+            if (json?.type === "playlist" && Array.isArray(json.tracks) && json.tracks.length > 0) {
+              playlistTitle = json.name || playlistTitle;
+              items = json.tracks
+                .map((t: any) => {
+                  const vid =
+                    t.youtubeId ||
+                    t.videoId ||
+                    (typeof t.streamUrl === "string" ? getYouTubeId(t.streamUrl) : null) ||
+                    (typeof t.url === "string" ? getYouTubeId(t.url) : null);
+                  return {
+                    id: vid || "",
+                    title: t.title || "Untitled Video",
+                    thumbnail: t.thumbnail || undefined,
+                    duration: typeof t.duration === "number" ? t.duration : undefined,
+                  };
+                })
+                .filter((item: PlaylistVideoItem) => Boolean(item.id));
+            }
+          }
+        } catch {
+          // Backend unavailable or returned error — fall through to client-side extractor
+        }
+
+        // 2. Fallback: Client-side proxy extractor (same fallback used by MusicPage)
+        if (items.length === 0) {
+          const result = await fetchPlaylistClientSide(plId);
+          playlistTitle = result.name || playlistTitle;
+          items = (result.tracks || [])
+            .map((t) => ({
+              id: t.youtubeId,
+              title: t.title,
+              thumbnail: t.thumbnail,
+              duration: t.duration,
+            }))
+            .filter((item) => Boolean(item.id));
+        }
+
+        if (items.length > 0) {
+          const startId =
+            directVideoId && items.some((i) => i.id === directVideoId)
+              ? directVideoId
+              : items[0].id;
+          const startItem = items.find((i) => i.id === startId) ?? items[0];
+          applyVideoToLeaf(target, {
+            type: "youtube",
+            url: getYouTubeWatchUrl(startItem.id),
+            fileName: startItem.title,
+            playlistId: plId,
+            playlistTitle,
+            playlistVideos: items,
+          });
+          setActivePlaylistVideoId(startItem.id);
+          setActiveLeafId(target.subSubId ?? target.subId);
+          setShowPlaylistPanel(true);
+          return;
+        }
+      } catch (err) {
+        console.error("Failed to fetch YouTube playlist:", err);
+      } finally {
+        setPlaylistLoading(false);
+      }
+    }
+
+    if (directVideoId) {
+      applyVideoToLeaf(target, {
+        type: "youtube",
+        url: getYouTubeWatchUrl(directVideoId),
+      });
+    } else {
+      applyVideoToLeaf(target, { type: "url", url: trimmed });
+    }
+    setActivePlaylistVideoId(null);
+    setShowPlaylistPanel(false);
+    setActiveLeafId(target.subSubId ?? target.subId);
+  };
 
   // ── Find active leaf ──────────────────────────────────────────────────────
   const findLeaf = useCallback(
@@ -1687,21 +1920,8 @@ export default function VideoPage() {
   const currentBlobUrlRef = useRef<string | null>(null);
   const loadReqIdRef = useRef(0);
 
-  const activeLeafInfo = useMemo(() => {
-    if (!activeLeafId) return null;
-    for (const sec of sections) {
-      for (const sub of sec.subsections) {
-        if (sub.id === activeLeafId) return { video: sub.video, name: sub.name };
-        for (const ss of sub.subsubsections) {
-          if (ss.id === activeLeafId) return { video: ss.video, name: ss.name };
-        }
-      }
-    }
-    return null;
-  }, [sections, activeLeafId]);
-
   const activeVideoSignature = activeLeafInfo?.video
-    ? `${activeLeafId}|${activeLeafInfo.video.type}|${activeLeafInfo.video.fileKey || ""}|${activeLeafInfo.video.url || ""}`
+    ? `${activeLeafId}|${activeLeafInfo.video.type}|${activeLeafInfo.video.fileKey || ""}|${activeLeafInfo.video.url || ""}|${effectivePlaylistVideoId || ""}`
     : `${activeLeafId}|none`;
 
   useEffect(() => {
@@ -1772,24 +1992,99 @@ export default function VideoPage() {
     };
   }, []);
 
-  // ── Resume position: check after video loaded ─────────────────────────────
+  // ── Bulletproof per-video resume map (single videos + every playlist video) ──
+  const RESUME_MAP_KEY = "jee_vid_resume_map_v1";
+  const activeNotesKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!activeLeafId || !videoType || !videoSrc) return;
+    activeNotesKeyRef.current = activeNotesKey;
+  }, [activeNotesKey]);
+
+  const saveResumePosition = useCallback((overrideKey?: string | null, overrideTime?: number, overrideDur?: number) => {
+    const key = overrideKey ?? activeNotesKeyRef.current;
+    if (!key) return;
+    let t = overrideTime;
+    let dur = overrideDur ?? durationRef.current;
+    if (t === undefined) {
+      if (videoType === "youtube" && ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === "function") {
+        t = ytPlayerRef.current.getCurrentTime() || 0;
+        if (!dur && typeof ytPlayerRef.current.getDuration === "function") {
+          dur = ytPlayerRef.current.getDuration() || 0;
+        }
+      } else if (videoRef.current) {
+        t = videoRef.current.currentTime || 0;
+        if (!dur) dur = videoRef.current.duration || 0;
+      } else {
+        t = 0;
+      }
+    }
+    if (typeof t !== "number" || !Number.isFinite(t) || t < 2) return;
     try {
-      const saved = JSON.parse(
-        localStorage.getItem("jee_vid_resume") || "null",
-      );
-      if (
-        saved &&
-        saved.leafId === activeLeafId &&
-        Date.now() - saved.savedAt < 600000 &&
-        saved.time > 5
-      ) {
-        setTimeout(() => handleSeek(saved.time), 800);
+      const map: Record<string, { time: number; duration: number; savedAt: number }> =
+        JSON.parse(localStorage.getItem(RESUME_MAP_KEY) || "{}");
+      // If user finished the video (within last 3s), clear resume so rewatch starts at 0:00
+      if (dur > 10 && t >= dur - 3) {
+        delete map[key];
+      } else {
+        map[key] = { time: t, duration: dur, savedAt: Date.now() };
+      }
+      localStorage.setItem(RESUME_MAP_KEY, JSON.stringify(map));
+    } catch {}
+  }, [videoType]);
+
+  // Save immediately when tab hides, closes, or reloads
+  useEffect(() => {
+    const flush = () => saveResumePosition();
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      flush();
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [saveResumePosition]);
+
+  // ── Resume position: restore exact last watched timepoint after video loads ─
+  useEffect(() => {
+    if (!activeNotesKey || !videoType || !videoSrc) return;
+    let savedTime = 0;
+    try {
+      const map: Record<string, { time: number; duration: number; savedAt: number }> =
+        JSON.parse(localStorage.getItem(RESUME_MAP_KEY) || "{}");
+      const entry = map[activeNotesKey];
+      if (entry && entry.time > 2 && (!entry.duration || entry.time < entry.duration - 3)) {
+        savedTime = entry.time;
       }
     } catch {}
+    if (savedTime <= 2) return;
+
+    // Retry cleanly until YouTube iframe or HTML5 video element is ready to seek
+    let tries = 0;
+    const attemptSeek = () => {
+      tries++;
+      if (videoType === "youtube") {
+        if (ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === "function" && ytReadyRef.current) {
+          ytPlayerRef.current.seekTo(savedTime, true);
+          setCurrentTime(savedTime);
+          return;
+        }
+      } else if (videoRef.current && videoRef.current.readyState >= 1) {
+        videoRef.current.currentTime = savedTime;
+        setCurrentTime(savedTime);
+        return;
+      }
+      if (tries < 14) {
+        timer = setTimeout(attemptSeek, 400);
+      }
+    };
+    let timer = setTimeout(attemptSeek, 350);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLeafId, videoSrc]);
+  }, [activeNotesKey, videoSrc, videoType]);
 
   // ── YouTube player init (v4 method with safe child mount & nocookie retry) ──
   const ytTriedNocookieRef = useRef<Set<string>>(new Set());
@@ -1964,25 +2259,18 @@ export default function VideoPage() {
            }
         }
       }
-      // Save resume position every 5s
-      if (Date.now() - lastSaveRef.current > 5000) {
+      // Save per-video resume position every 1.5s so sudden closes never lose progress
+      if (Date.now() - lastSaveRef.current > 1500) {
         lastSaveRef.current = Date.now();
-        const leafId = activeLeafIdRef.current;
-        if (leafId && videoType) {
-          try {
-            localStorage.setItem(
-              "jee_vid_resume",
-              JSON.stringify({ leafId, time: t, savedAt: Date.now() }),
-            );
-          } catch {}
-        }
+        saveResumePosition(activeNotesKeyRef.current, t, durationRef.current);
       }
     }, 250);
     return () => {
       if (progressIntervalRef.current)
         clearInterval(progressIntervalRef.current);
+      saveResumePosition();
     };
-  }, [isPlaying, videoType, isMiniPlayer]);
+  }, [isPlaying, videoType, isMiniPlayer, saveResumePosition]);
 
   // ── Fullscreen tracking ───────────────────────────────────────────────────
   useEffect(() => {
@@ -2489,6 +2777,209 @@ export default function VideoPage() {
   };
 
   // ── Section tree helpers ──────────────────────────────────────────────────
+  const addVideoDirectly = (secId?: string, subId?: string) => {
+    if (secId && subId) {
+      const id = uuid();
+      setSections((prev) =>
+        prev.map((s) =>
+          s.id === secId
+            ? {
+                ...s,
+                subsections: s.subsections.map((sub) =>
+                  sub.id === subId
+                    ? { ...sub, expanded: true, subsubsections: [...sub.subsubsections, { id, name: "New Video" }] }
+                    : sub
+                ),
+              }
+            : s
+        )
+      );
+      setUploadTarget({ sectionId: secId, subId, subSubId: id });
+      return;
+    }
+    if (secId) {
+      const id = uuid();
+      setSections((prev) =>
+        prev.map((s) =>
+          s.id === secId
+            ? {
+                ...s,
+                expanded: true,
+                subsections: [
+                  ...s.subsections,
+                  { id, name: "New Video", expanded: true, subsubsections: [] },
+                ],
+              }
+            : s
+        )
+      );
+      setUploadTarget({ sectionId: secId, subId: id });
+      return;
+    }
+    const newSecId = uuid();
+    const newSubId = uuid();
+    setSections((prev) => [
+      ...prev,
+      {
+        id: newSecId,
+        name: "My Videos",
+        expanded: true,
+        subsections: [{ id: newSubId, name: "New Video", expanded: true, subsubsections: [] }],
+      },
+    ]);
+    setFolderSecId(newSecId);
+    setUploadTarget({ sectionId: newSecId, subId: newSubId });
+  };
+
+  const pasteVideoItem = (targetSecId?: string, targetSubId?: string) => {
+    if (!clipboardItem) return;
+    if (clipboardItem.kind === "section") {
+      const cloned: VideoSection = {
+        ...clipboardItem.data,
+        id: uuid(),
+        name: `${clipboardItem.data.name} (Copy)`,
+        subsections: clipboardItem.data.subsections.map((sub) => ({
+          ...sub,
+          id: uuid(),
+          subsubsections: sub.subsubsections.map((ss) => ({ ...ss, id: uuid() })),
+        })),
+      };
+      setSections((prev) => [...prev, cloned]);
+      return;
+    }
+    if (clipboardItem.kind === "sub") {
+      const destSec = targetSecId ?? folderSecId;
+      if (!destSec) return;
+      const cloned: VideoSubsection = {
+        ...clipboardItem.data,
+        id: uuid(),
+        name: `${clipboardItem.data.name} (Copy)`,
+        subsubsections: clipboardItem.data.subsubsections.map((ss) => ({ ...ss, id: uuid() })),
+      };
+      setSections((prev) =>
+        prev.map((s) => (s.id === destSec ? { ...s, subsections: [...s.subsections, cloned] } : s))
+      );
+      return;
+    }
+    if (clipboardItem.kind === "subsub") {
+      const destSec = targetSecId ?? folderSecId;
+      const destSub = targetSubId ?? folderSubId;
+      if (!destSec) return;
+      if (destSub) {
+        const cloned: VideoSubSubsection = {
+          ...clipboardItem.data,
+          id: uuid(),
+          name: `${clipboardItem.data.name} (Copy)`,
+        };
+        setSections((prev) =>
+          prev.map((s) =>
+            s.id === destSec
+              ? {
+                  ...s,
+                  subsections: s.subsections.map((sub) =>
+                    sub.id === destSub ? { ...sub, subsubsections: [...sub.subsubsections, cloned] } : sub
+                  ),
+                }
+              : s
+          )
+        );
+      } else {
+        const asSub: VideoSubsection = {
+          id: uuid(),
+          name: `${clipboardItem.data.name} (Copy)`,
+          color: clipboardItem.data.color,
+          video: clipboardItem.data.video,
+          expanded: true,
+          subsubsections: [],
+        };
+        setSections((prev) =>
+          prev.map((s) => (s.id === destSec ? { ...s, subsections: [...s.subsections, asSub] } : s))
+        );
+      }
+    }
+  };
+
+  const executeVideoMove = (destId: string) => {
+    if (!moveTarget) return;
+    if (moveTarget.kind === "sub") {
+      const [destSecId] = destId.split("::");
+      if (!destSecId || destSecId === moveTarget.sectionId) return;
+      setSections((prev) => {
+        let moved: VideoSubsection | null = null;
+        const stripped = prev.map((s) => {
+          if (s.id !== moveTarget.sectionId) return s;
+          const found = s.subsections.find((sub) => sub.id === moveTarget.subId);
+          if (found) moved = found;
+          return { ...s, subsections: s.subsections.filter((sub) => sub.id !== moveTarget.subId) };
+        });
+        if (!moved) return prev;
+        return stripped.map((s) =>
+          s.id === destSecId ? { ...s, subsections: [...s.subsections, moved!] } : s
+        );
+      });
+    } else {
+      const [destSecId, destSubId] = destId.split("::");
+      if (!destSecId) return;
+      setSections((prev) => {
+        let moved: VideoSubSubsection | null = null;
+        const stripped = prev.map((s) =>
+          s.id !== moveTarget.sectionId
+            ? s
+            : {
+                ...s,
+                subsections: s.subsections.map((sub) => {
+                  if (sub.id !== moveTarget.subId) return sub;
+                  const found = sub.subsubsections.find((ss) => ss.id === moveTarget.subSubId);
+                  if (found) moved = found;
+                  return { ...sub, subsubsections: sub.subsubsections.filter((ss) => ss.id !== moveTarget.subSubId) };
+                }),
+              }
+        );
+        if (!moved) return prev;
+        if (destSubId) {
+          return stripped.map((s) =>
+            s.id !== destSecId
+              ? s
+              : {
+                  ...s,
+                  subsections: s.subsections.map((sub) =>
+                    sub.id === destSubId ? { ...sub, subsubsections: [...sub.subsubsections, moved!] } : sub
+                  ),
+                }
+          );
+        }
+        const movedItem = moved as VideoSubSubsection;
+        const asSub: VideoSubsection = {
+          id: movedItem.id,
+          name: movedItem.name,
+          color: movedItem.color,
+          video: movedItem.video,
+          expanded: true,
+          subsubsections: [],
+        };
+        return stripped.map((s) =>
+          s.id === destSecId ? { ...s, subsections: [...s.subsections, asSub] } : s
+        );
+      });
+    }
+  };
+
+  const videoMoveDestinations: MoveDestination[] = useMemo(() => {
+    if (!moveTarget) return [];
+    const list: MoveDestination[] = [];
+    sections.forEach((sec) => {
+      if (moveTarget.kind === "sub" && sec.id === moveTarget.sectionId) return;
+      list.push({ id: sec.id, label: sec.name, subLabel: "Main Folder", depth: 0 });
+      if (moveTarget.kind === "subsub") {
+        sec.subsections.forEach((sub) => {
+          if (sec.id === moveTarget.sectionId && sub.id === moveTarget.subId) return;
+          list.push({ id: `${sec.id}::${sub.id}`, label: sub.name, subLabel: sec.name, depth: 1 });
+        });
+      }
+    });
+    return list;
+  }, [moveTarget, sections]);
+
   const addSection = () => {
     const id = uuid();
     setSections((prev) => [
@@ -3571,11 +4062,15 @@ export default function VideoPage() {
                   <FolderPlus className="h-3.5 w-3.5 text-primary" />
                   <span>New Sub-folder</span>
                 </Button>
+                <Button size="sm" onClick={() => currentFolderSec && addVideoDirectly(currentFolderSec.id)} className="h-8 gap-1.5 text-xs font-semibold">
+                  <FilePlus className="h-3.5 w-3.5" />
+                  <span>Add Video</span>
+                </Button>
               </div>
             ) : (
-              <Button size="sm" onClick={() => currentFolderSec && currentFolderSub && addSubSubsection(currentFolderSec.id, currentFolderSub.id)} className="h-8 gap-1.5 text-xs">
+              <Button size="sm" onClick={() => currentFolderSec && currentFolderSub && addVideoDirectly(currentFolderSec.id, currentFolderSub.id)} className="h-8 gap-1.5 text-xs">
                 <FilePlus className="h-3.5 w-3.5" />
-                <span>Add Video Item</span>
+                <span>Add Video</span>
               </Button>
             )}
 
@@ -3607,8 +4102,37 @@ export default function VideoPage() {
           </div>
         </div>
 
-        {/* Main Grid View */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {/* Main Grid View — Right-click (PC) or hold 2s (Phone) */}
+        <div
+          className="flex-1 overflow-y-auto p-4 sm:p-6"
+          {...makeContextMenuTriggers((x, y) => {
+            const items = !folderSecId
+              ? [
+                  { label: "Create Folder", icon: FolderPlus, onClick: addSection },
+                  { label: "Add Video / File", icon: FilePlus, onClick: () => addVideoDirectly() },
+                  ...(clipboardItem?.kind === "section"
+                    ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteVideoItem(), dividerBefore: true }]
+                    : []),
+                ]
+              : !folderSubId && currentFolderSec
+                ? [
+                    { label: "Create Folder", icon: FolderPlus, onClick: () => addSubsection(currentFolderSec.id) },
+                    { label: "Add Video / File", icon: FilePlus, onClick: () => addVideoDirectly(currentFolderSec.id) },
+                    ...(clipboardItem && clipboardItem.kind !== "section"
+                      ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteVideoItem(currentFolderSec.id), dividerBefore: true }]
+                      : []),
+                  ]
+                : currentFolderSec && currentFolderSub
+                  ? [
+                      { label: "Add Video / File", icon: FilePlus, onClick: () => addVideoDirectly(currentFolderSec.id, currentFolderSub.id) },
+                      ...(clipboardItem?.kind === "subsub"
+                        ? [{ label: `Paste "${clipboardItem.data.name}"`, icon: ClipboardPaste, onClick: () => pasteVideoItem(currentFolderSec.id, currentFolderSub.id), dividerBefore: true }]
+                        : []),
+                    ]
+                  : [];
+            if (items.length > 0) setCtxMenu({ x, y, title: "Video Actions", items });
+          }, false)}
+        >
           {/* If searching */}
           {folderSearch.trim() !== "" ? (
             <div>
@@ -3695,6 +4219,21 @@ export default function VideoPage() {
                       <div
                         key={sec.id}
                         onClick={() => setFolderSecId(sec.id)}
+                        {...makeContextMenuTriggers((x, y) => {
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: sec.name,
+                            items: [
+                              { label: "Open Folder", icon: FolderOpen, onClick: () => setFolderSecId(sec.id) },
+                              { label: "Add Video", icon: FilePlus, onClick: () => addVideoDirectly(sec.id) },
+                              { label: "Add Sub-folder", icon: FolderPlus, onClick: () => addSubsection(sec.id) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(sec.id); setRenameVal(sec.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "section", data: sec }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSection(sec.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -3786,6 +4325,22 @@ export default function VideoPage() {
                             setFolderSubId(sub.id);
                           }
                         }}
+                        {...makeContextMenuTriggers((x, y) => {
+                          if (!currentFolderSec) return;
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: sub.name,
+                            items: [
+                              { label: "Add / Replace Video", icon: Plus, onClick: () => setUploadTarget({ sectionId: currentFolderSec.id, subId: sub.id }) },
+                              { label: "Add Sub-folder", icon: FolderPlus, onClick: () => addSubSubsection(currentFolderSec.id, sub.id) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(sub.id); setRenameVal(sub.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "sub", data: sub }) },
+                              { label: "Move", icon: FolderInput, onClick: () => setMoveTarget({ kind: "sub", sectionId: currentFolderSec.id, subId: sub.id, name: sub.name }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSubsection(currentFolderSec.id, sub.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -3879,6 +4434,21 @@ export default function VideoPage() {
                           setActiveItemId(ssub.id);
                           setActiveLeafId(ssub.id);
                         }}
+                        {...makeContextMenuTriggers((x, y) => {
+                          if (!currentFolderSec || !currentFolderSub) return;
+                          setCtxMenu({
+                            x,
+                            y,
+                            title: ssub.name,
+                            items: [
+                              { label: "Add / Replace Video", icon: Plus, onClick: () => setUploadTarget({ sectionId: currentFolderSec.id, subId: currentFolderSub.id, subSubId: ssub.id }) },
+                              { label: "Rename", icon: Pencil, dividerBefore: true, onClick: () => { setRenamingId(ssub.id); setRenameVal(ssub.name); } },
+                              { label: "Copy", icon: Copy, onClick: () => setClipboardItem({ kind: "subsub", data: ssub }) },
+                              { label: "Move", icon: FolderInput, onClick: () => setMoveTarget({ kind: "subsub", sectionId: currentFolderSec.id, subId: currentFolderSub.id, subSubId: ssub.id, name: ssub.name }) },
+                              { label: "Delete", icon: Trash2, destructive: true, onClick: () => deleteSubSubsection(currentFolderSec.id, currentFolderSub.id, ssub.id) },
+                            ],
+                          });
+                        })}
                         className="group relative p-5 rounded-2xl bg-card border border-border/80 hover:border-primary/50 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
                       >
                         <div className="flex items-start justify-between gap-2 mb-3">
@@ -4053,6 +4623,142 @@ export default function VideoPage() {
                 </button>
               </div>
             <div className="flex-1 flex flex-col lg:flex-row overflow-hidden gap-0 lg:gap-2">
+              {/* LEFT SIDE Playlist Panel (drag-reorder, up/down move & inline title rename) */}
+              <AnimatePresence>
+                {showPlaylistPanel && hasPlaylist && !isMiniPlayer && (
+                  <motion.div
+                    initial={{ opacity: 0, x: -16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    transition={{ duration: 0.16 }}
+                    className="border-r border-border bg-card/70 flex flex-col overflow-hidden shrink-0 w-full lg:w-80 h-[40vh] lg:h-auto lg:rounded-lg"
+                  >
+                    <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-border shrink-0">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-foreground flex items-center gap-1.5 truncate">
+                          <ListVideo className="h-4 w-4 text-primary shrink-0" />
+                          <span className="truncate">{activeLeafInfo?.video?.playlistTitle || "Playlist"}</span>
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {activePlaylistVideos.length} videos · Drag or use arrows to reorder
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setShowPlaylistPanel(false)}
+                        className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+                        title="Close playlist"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <Reorder.Group
+                      as="div"
+                      axis="y"
+                      values={activePlaylistVideos}
+                      onReorder={handleReorderPlaylistVideos}
+                      className="flex-1 overflow-y-auto p-2 space-y-1.5"
+                    >
+                      {activePlaylistVideos.map((vid, idx) => {
+                        const isActive = vid.id === effectivePlaylistVideoId;
+                        const isEditing = editingPlaylistVidId === vid.id;
+                        const vidNotesCount = (allNotes[`${activeLeafId}::yt::${vid.id}`] ?? []).length;
+                        return (
+                          <Reorder.Item
+                            as="div"
+                            key={vid.id}
+                            value={vid}
+                            className={cn(
+                              "group flex items-start gap-2 p-2 rounded-xl border transition-all select-none",
+                              isActive
+                                ? "bg-primary/12 border-primary/40 text-foreground"
+                                : "bg-card/60 border-border/50 hover:bg-accent/50 text-foreground/90"
+                            )}
+                          >
+                            <div className="flex flex-col items-center gap-0.5 pt-0.5 shrink-0">
+                              <GripVertical className="h-3.5 w-3.5 text-muted-foreground/70 cursor-grab active:cursor-grabbing" />
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={(e) => { e.stopPropagation(); handleMovePlaylistVideo(idx, -1); }}
+                                className="p-0.5 rounded hover:bg-muted disabled:opacity-25 text-muted-foreground hover:text-foreground cursor-pointer"
+                                title="Move up"
+                              >
+                                <ChevronUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === activePlaylistVideos.length - 1}
+                                onClick={(e) => { e.stopPropagation(); handleMovePlaylistVideo(idx, 1); }}
+                                className="p-0.5 rounded hover:bg-muted disabled:opacity-25 text-muted-foreground hover:text-foreground cursor-pointer"
+                                title="Move down"
+                              >
+                                <ChevronDown className="h-3 w-3" />
+                              </button>
+                            </div>
+
+                            <div
+                              onClick={() => !isEditing && handleSelectPlaylistVideo(vid)}
+                              className="flex items-start gap-2 flex-1 min-w-0 cursor-pointer"
+                            >
+                              <div className="relative w-16 h-11 rounded-lg overflow-hidden bg-muted shrink-0 flex items-center justify-center">
+                                {vid.thumbnail ? (
+                                  <img src={vid.thumbnail} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                  <Play className="h-4 w-4 text-muted-foreground" />
+                                )}
+                                <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/75 text-[9px] font-mono text-white">
+                                  #{idx + 1}
+                                </span>
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                {isEditing ? (
+                                  <input
+                                    autoFocus
+                                    value={editingPlaylistTitle}
+                                    onChange={(e) => setEditingPlaylistTitle(e.target.value)}
+                                    onBlur={commitPlaylistVideoRename}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") commitPlaylistVideoRename();
+                                      if (e.key === "Escape") setEditingPlaylistVidId(null);
+                                    }}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="w-full text-xs font-semibold bg-background border border-primary rounded px-1.5 py-0.5 outline-none text-foreground"
+                                  />
+                                ) : (
+                                  <p className={cn("text-xs font-semibold line-clamp-2 leading-snug", isActive && "text-primary")}>
+                                    {vid.title}
+                                  </p>
+                                )}
+                                <p className="text-[10px] text-muted-foreground">
+                                  {vid.duration ? formatTime(vid.duration) : "Video"}
+                                  {vidNotesCount > 0 ? ` · ${vidNotesCount} note${vidNotesCount === 1 ? "" : "s"}` : ""}
+                                </p>
+                              </div>
+                            </div>
+
+                            {!isEditing && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingPlaylistVidId(vid.id);
+                                  setEditingPlaylistTitle(vid.title);
+                                }}
+                                className="p-1 rounded-md opacity-70 hover:opacity-100 hover:bg-muted text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+                                title="Rename video"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            )}
+                          </Reorder.Item>
+                        );
+                      })}
+                    </Reorder.Group>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               {/* Video + Controls column */}
               <div className="flex-1 flex flex-col overflow-hidden rounded-none lg:rounded-lg bg-black">
                 {/* Video container with fullscreen support */}
@@ -4321,6 +5027,22 @@ export default function VideoPage() {
                                 {formatTime(duration)}
                               </span>
                               <div className="flex-1" />
+        {hasPlaylist && (
+          <button
+            onClick={() => setShowPlaylistPanel((p) => !p)}
+            className={cn(
+              "p-1.5 rounded-lg transition-colors",
+              showPlaylistPanel
+                ? "text-primary bg-primary/15"
+                : isFullscreen
+                  ? "text-white/80 hover:bg-white/10"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            )}
+            title={showPlaylistPanel ? "Show Notes" : `Show Playlist (${activePlaylistVideos.length} videos)`}
+          >
+            <ListVideo className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           onClick={() => setShowAB((p) => !p)}
           className={cn("p-1.5 rounded-lg transition-colors", showAB ? "text-primary bg-primary/10" : (isFullscreen ? "text-white/80 hover:bg-white/10" : "text-muted-foreground hover:bg-accent hover:text-foreground"))}
@@ -4453,7 +5175,15 @@ export default function VideoPage() {
                 )}
               </div>
 
-              {/* Notes panel - Responsive width */}
+              {/* Playlist loading indicator */}
+              {playlistLoading && (
+                <div className="fixed bottom-6 right-6 z-[300] flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-card border border-primary/40 shadow-2xl text-xs font-semibold text-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Fetching YouTube playlist videos...
+                </div>
+              )}
+
+              {/* Notes panel */}
               <AnimatePresence>
                 {showNotes && !isMiniPlayer && (
                   <motion.div
@@ -4501,29 +5231,15 @@ export default function VideoPage() {
             }
             onYoutube={(url) => {
               const t = uploadTarget ?? replaceVideoTarget!;
-              const id = getYouTubeId(url);
-              const canonicalUrl = id ? getYouTubeWatchUrl(id) : url;
-              applyVideoToLeaf(t, { type: "youtube", url: canonicalUrl });
               setUploadTarget(null);
               setReplaceVideoTarget(null);
-              if (t.subSubId) setActiveLeafId(t.subSubId);
-              else setActiveLeafId(t.subId);
+              void handlePasteUrlOrPlaylist(url, t);
             }}
             onUrl={(url) => {
               const t = uploadTarget ?? replaceVideoTarget!;
-              const videoId = getYouTubeId(url);
-              if (videoId) {
-                applyVideoToLeaf(t, {
-                  type: "youtube",
-                  url: getYouTubeWatchUrl(videoId),
-                });
-              } else {
-                applyVideoToLeaf(t, { type: "url", url });
-              }
               setUploadTarget(null);
               setReplaceVideoTarget(null);
-              if (t.subSubId) setActiveLeafId(t.subSubId);
-              else setActiveLeafId(t.subId);
+              void handlePasteUrlOrPlaylist(url, t);
             }}
             onSearch={() => setShowYouTubeSearch(true)}
             onClose={() => {
@@ -4582,6 +5298,15 @@ export default function VideoPage() {
         accept="image/*"
         className="hidden"
         onChange={handleBlockImageFile}
+      />
+      <FloatingContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
+      <DestinationPickerModal
+        open={!!moveTarget}
+        title="Move to Folder"
+        itemName={moveTarget?.name ?? ""}
+        destinations={videoMoveDestinations}
+        onClose={() => setMoveTarget(null)}
+        onSelect={executeVideoMove}
       />
     </motion.div>
   );

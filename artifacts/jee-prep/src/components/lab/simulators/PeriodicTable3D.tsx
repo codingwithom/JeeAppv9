@@ -21,7 +21,7 @@ export default function PeriodicTable3D(props: SimulatorProps) {
   const handleReset = () => {
     setActiveElement(null);
     try {
-      localStorage.removeItem("jee_periodic_table_prefs_v1");
+      localStorage.removeItem("jee_periodic_table_prefs_v2");
     } catch {}
   };
 

@@ -314,16 +314,23 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Mobile Hamburger Menu (Shows when sidebar is closed) */}
+      {/* Mobile Floating Navigation Pill Button (Shows when sidebar is closed) */}
       {isMobile && !isOpen && (
-        <button
+        <motion.button
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="fixed top-2.5 left-3.5 z-[60] p-2 bg-card/95 backdrop-blur-md rounded-xl border border-border/80 text-foreground shadow-md hover:bg-accent transition-all cursor-pointer flex items-center justify-center"
+          initial={{ scale: 0.85, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.92 }}
+          className="fixed top-2 left-3 z-[60] h-9 w-9 rounded-full bg-gradient-to-br from-primary/15 via-background/95 to-card/95 backdrop-blur-xl border border-primary/25 shadow-[0_6px_20px_-6px_rgba(0,0,0,0.28)] cursor-pointer flex flex-col items-center justify-center gap-[4px] group"
           title="Open Navigation Menu"
           aria-label="Open Navigation Menu"
         >
-          <Menu className="w-5 h-5 text-foreground" />
-        </button>
+          <span className="w-4 h-[2px] rounded-full bg-foreground transition-all duration-200 group-hover:w-3.5" />
+          <span className="w-2.5 h-[2px] rounded-full bg-primary transition-all duration-200 group-hover:w-4" />
+          <span className="w-3.5 h-[2px] rounded-full bg-foreground transition-all duration-200 group-hover:w-3" />
+        </motion.button>
       )}
 
       {/* Mobile Overlay */}

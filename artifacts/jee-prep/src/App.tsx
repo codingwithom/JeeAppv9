@@ -12,6 +12,10 @@ import { TagsProvider } from "@/context/TagsContext";
 import { VideoProvider } from "@/context/VideoContext";
 import { LockdownProvider, useLockdown } from "@/context/LockdownContext";
 import { SeasonProvider } from "@/context/SeasonContext";
+import { WaterProvider } from "@/context/WaterContext";
+import { WaterGlobalOverlays } from "@/components/WaterGlobalOverlays";
+import { ScreenTimeProvider } from "@/context/ScreenTimeContext";
+import { TvaLockdownOverlay } from "@/components/TvaLockdownOverlay";
 import { SeasonalBackdrop } from "@/components/SeasonalBackdrop";
 import { FestivalOverlay } from "@/components/FestivalOverlay";
 import { VideoMiniPlayer } from "@/components/VideoMiniPlayer";
@@ -228,13 +232,17 @@ function TopBar() {
         <span className="text-sm font-medium text-muted-foreground truncate">{label}</span>
         {selectedGoal && (
           <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
+            whileHover={{ scale: 1.04, y: -1 }}
+            whileTap={{ scale: 0.96 }}
             onClick={() => setGoalSelectionOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-all shrink-0 cursor-pointer shadow-sm"
+            className="group flex items-center gap-2 pl-2.5 pr-2 py-1 rounded-xl text-[11px] font-bold bg-gradient-to-r from-primary/15 via-violet-500/12 to-sky-500/12 hover:from-primary/22 hover:to-sky-500/20 text-foreground border border-primary/25 hover:border-primary/45 transition-all shrink-0 cursor-pointer shadow-xs"
+            title="Switch study goal"
           >
-            <span>{selectedGoal.displayName}</span>
-            <span className="text-[9px] opacity-60">▼</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_6px_hsl(var(--primary))]" />
+            <span className="tracking-tight">{selectedGoal.displayName}</span>
+            <span className="h-4 w-4 rounded-md bg-background/70 flex items-center justify-center text-[9px] text-primary group-hover:translate-y-0.5 transition-transform">
+              ▾
+            </span>
           </motion.button>
         )}
       </div>
@@ -398,9 +406,11 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
             {children}
           </div>
         </div>
-        <MiniPlayer />
-        <VideoMiniPlayer />
       </main>
+      <MiniPlayer />
+      <VideoMiniPlayer />
+      <WaterGlobalOverlays />
+      <TvaLockdownOverlay />
       <AnimatePresence>
         {isGoalSelectionOpen && (
           <GoalSelection canClose={selectedGoal !== null} />
@@ -447,6 +457,8 @@ export default function App() {
       <WorkspaceProvider>
         <AppProvider>
           <SeasonProvider>
+          <WaterProvider>
+          <ScreenTimeProvider>
           <TagsProvider>
             <MusicProvider>
               <StreakProvider>
@@ -464,6 +476,8 @@ export default function App() {
               </StreakProvider>
             </MusicProvider>
           </TagsProvider>
+          </ScreenTimeProvider>
+          </WaterProvider>
           </SeasonProvider>
         </AppProvider>
       </WorkspaceProvider>

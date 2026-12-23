@@ -1,7 +1,23 @@
-import React, { useEffect } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, AlertTriangle, Sparkles } from "lucide-react";
-import { CATEGORY_CONFIG, type JeeElement } from "@/data/elements";
-import { BohrPreview3D } from "./BohrPreview3D";
+import React, { useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  AlertTriangle,
+  Sparkles,
+  Orbit,
+  Grid3x3,
+  FlaskConical,
+} from "lucide-react";
+import { type JeeElement } from "@/data/elements";
+import {
+  getAtomicMassPair,
+  getElementCrystalInfo,
+  getElementVseprProfile,
+} from "@/data/elementStructures";
+import { getElementVisualStyle } from "./PeriodicGrid";
+import { ElementModel3D, type ElementModelMode } from "./ElementModel3D";
+import { useAppContext } from "@/context/AppContext";
 
 interface ElementJeeSheetProps {
   element: JeeElement;
@@ -9,20 +25,29 @@ interface ElementJeeSheetProps {
   onNavigate: (z: number) => void;
 }
 
-/**
- * Exam-Only Full Element Detail View (JEE Main, JEE Advanced & Class 12 Board).
- * Renders ONLY the 4 high-yield cards:
- *   1. Identity & Shell Structure (with rotating Bohr model & Aufbau exception badge)
- *   2. Periodic Properties Snapshot (Radius, Valency, EN, IE1, EA + 1-line note)
- *   3. Oxidation States (common bolded + anomalous/inert-pair states)
- *   4. NCERT / Board & JEE Must-Knows (concise bullets)
- * Zero history, applications, abundance, photos, isotopes, spectra, or CAS/PubChem IDs.
- */
+function getFamilyBadge(el: JeeElement): string {
+  if (el.group === 1 && el.z > 1) return "Alkali Metal Family (Grp 1)";
+  if (el.group === 2) return "Alkaline Earth Family (Grp 2)";
+  if (el.group === 13) return "Boron Family / Icosagens (Grp 13)";
+  if (el.group === 14) return "Carbon Family / Crystallogens (Grp 14)";
+  if (el.group === 15) return "Pnictogens / Nitrogen Family (Grp 15)";
+  if (el.group === 16) return "Chalcogens / Oxygen Family (Grp 16)";
+  if (el.group === 17) return "Halogens (Grp 17)";
+  if (el.group === 18) return "Noble Gases / Aerogens (Grp 18)";
+  return el.categoryLabel;
+}
+
 export function ElementJeeSheet({ element, onBack, onNavigate }: ElementJeeSheetProps) {
-  const cat = CATEGORY_CONFIG[element.category];
+  const { theme } = useAppContext();
+  const isDark = theme === "dark";
+  const [modelMode, setModelMode] = useState<ElementModelMode>("orbital3d");
+
+  const st = getElementVisualStyle(element);
+  const massPair = getAtomicMassPair(element.z, element.mass);
+  const crystal = getElementCrystalInfo(element);
+  const vsepr = getElementVseprProfile(element);
   const neutrons = Math.max(0, Math.round(element.mass) - element.z);
 
-  // Keyboard shortcuts: Esc to return, Left/Right arrows for Z-1 / Z+1
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onBack();
@@ -33,39 +58,64 @@ export function ElementJeeSheet({ element, onBack, onNavigate }: ElementJeeSheet
     return () => window.removeEventListener("keydown", onKey);
   }, [element.z, onBack, onNavigate]);
 
-  const cardClass =
-    "rounded-xl bg-[#151821] border border-white/10 p-5 sm:p-6 shadow-lg";
-  const badgeClass =
-    "inline-block px-3 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-[#222836] text-slate-200 border border-white/10";
+  const cardClass = isDark
+    ? "rounded-2xl bg-[#141822] border border-white/10 p-5 sm:p-6 shadow-lg"
+    : "rounded-2xl bg-slate-50/80 border border-slate-200/80 p-5 sm:p-6 shadow-sm";
+
+  const sectionLabel = isDark
+    ? "inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-white/10 text-slate-200 border border-white/10"
+    : "inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-white text-slate-700 border border-slate-200 shadow-xs";
+
+  const tileBg = isDark ? st.darkBg : st.lightBg;
+  const tileText = isDark ? st.darkText : st.lightText;
+  const tileBorder = isDark ? st.darkBorder : st.lightBorder;
 
   return (
-    <div className="relative rounded-2xl bg-[#0b0d12] border border-white/10 p-5 sm:p-8 text-slate-100 animate-in fade-in duration-200">
-      {/* Top Action Bar */}
+    <div
+      className={`relative rounded-3xl border p-5 sm:p-8 animate-in fade-in duration-200 transition-colors ${
+        isDark
+          ? "bg-[#0d1017] border-white/10 text-slate-100"
+          : "bg-white border-slate-200/80 text-slate-900"
+      }`}
+    >
+      {/* Top Navigation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#181c26] hover:bg-[#232938] border border-white/10 text-sm font-semibold text-slate-100 transition-colors cursor-pointer"
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold transition-colors cursor-pointer ${
+            isDark
+              ? "bg-white/5 hover:bg-white/10 border-white/10 text-slate-100"
+              : "bg-slate-100 hover:bg-slate-200/80 border-slate-200 text-slate-800"
+          }`}
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Table
+          Back to Periodic Table
         </button>
 
         <div className="flex items-center gap-2.5">
           <button
             disabled={element.z <= 1}
             onClick={() => onNavigate(element.z - 1)}
-            className="w-10 h-10 rounded-full bg-white text-[#0b0d12] hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center shadow-md transition-transform active:scale-95 cursor-pointer"
+            className={`w-10 h-10 rounded-full disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center shadow-sm transition-transform active:scale-95 cursor-pointer ${
+              isDark
+                ? "bg-white text-slate-950 hover:bg-slate-200"
+                : "bg-slate-900 text-white hover:bg-slate-800"
+            }`}
             title="Previous element (←)"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <span className="text-xs font-mono text-slate-400 px-1">
+          <span className={`text-xs font-mono font-bold px-1.5 ${isDark ? "text-slate-400" : "text-slate-500"}`}>
             {element.z} / 118
           </span>
           <button
             disabled={element.z >= 118}
             onClick={() => onNavigate(element.z + 1)}
-            className="w-10 h-10 rounded-full bg-white text-[#0b0d12] hover:bg-slate-200 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center shadow-md transition-transform active:scale-95 cursor-pointer"
+            className={`w-10 h-10 rounded-full disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center shadow-sm transition-transform active:scale-95 cursor-pointer ${
+              isDark
+                ? "bg-white text-slate-950 hover:bg-slate-200"
+                : "bg-slate-900 text-white hover:bg-slate-800"
+            }`}
             title="Next element (→)"
           >
             <ChevronRight className="w-5 h-5" />
@@ -73,157 +123,254 @@ export function ElementJeeSheet({ element, onBack, onNavigate }: ElementJeeSheet
         </div>
       </div>
 
-      {/* Main Layout matching the video's clean matte dark sheet */}
+      {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN: Summary Tile + P/N/E Counters + Identity */}
+        {/* LEFT COLUMN: Element Hero Card + Both Mass Numbers + Oxidation States */}
         <div className="lg:col-span-4 space-y-5">
           <div className={cardClass}>
-            <div className="text-center text-sm font-bold tracking-[0.22em] uppercase text-slate-200 border-b border-white/10 pb-3 mb-5">
-              {element.name}
+            <div className="flex items-center justify-between gap-2 border-b pb-3 mb-5" style={{ borderColor: isDark ? "rgba(255,255,255,0.1)" : "#e2e8f0" }}>
+              <span className="text-sm font-extrabold tracking-[0.16em] uppercase">{element.name}</span>
+              <span
+                className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border"
+                style={{ backgroundColor: tileBg, color: tileText, borderColor: tileBorder }}
+              >
+                {element.block}-block
+              </span>
             </div>
 
             <div className="flex items-center justify-center gap-5">
-              {/* Symbol Tile */}
               <div
-                className="w-32 h-32 rounded-xl border-2 flex flex-col items-center justify-center relative shrink-0"
-                style={{ borderColor: cat.color, backgroundColor: `${cat.color}18` }}
+                className="w-32 h-32 rounded-2xl border-2 flex flex-col items-center justify-center relative shrink-0 shadow-sm"
+                style={{ backgroundColor: tileBg, borderColor: tileBorder, color: tileText }}
               >
-                <span className="absolute top-2.5 left-3 text-sm font-semibold text-slate-300">
+                <span className="absolute top-2.5 left-3 text-sm font-bold opacity-85">
                   {element.z}
                 </span>
-                <span className="text-5xl font-semibold tracking-tight text-white">
+                <span className="text-5xl font-semibold tracking-tight leading-none">
                   {element.symbol}
+                </span>
+                <span className="text-[11px] font-semibold mt-1 opacity-90">
+                  A ≈ {massPair.rough}
                 </span>
               </div>
 
-              {/* Group / Period / Block */}
-              <div className="space-y-3 text-sm min-w-[100px]">
+              <div className="space-y-3 text-sm min-w-[96px]">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-slate-400">Group</span>
-                  <span className="font-bold text-white">{element.group ?? "—"}</span>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Group</span>
+                  <span className="font-bold">{element.group ?? "f"}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-slate-400">Period</span>
-                  <span className="font-bold text-white">{element.period}</span>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Period</span>
+                  <span className="font-bold">{element.period}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-slate-400">Block</span>
-                  <span className="font-bold text-white">{element.block}</span>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Phase</span>
+                  <span className="font-bold">{element.phase}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Both Actual & Rough/Est. Atomic Mass Numbers */}
+            <div className="grid grid-cols-2 gap-2.5 mt-5">
+              <div className={`rounded-xl border p-3 ${isDark ? "bg-white/5 border-white/10" : "bg-white border-slate-200/80"}`}>
+                <div className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                  Actual Mass
+                </div>
+                <div className="text-base font-extrabold font-mono mt-0.5">{massPair.actual}</div>
+              </div>
+              <div className="rounded-xl border p-3" style={{ backgroundColor: tileBg, borderColor: tileBorder }}>
+                <div className="text-[10px] font-bold uppercase tracking-wider opacity-80" style={{ color: tileText }}>
+                  Est. Mass No. (A)
+                </div>
+                <div className="text-base font-extrabold font-mono mt-0.5" style={{ color: tileText }}>
+                  {massPair.rough}
+                  {massPair.note && <span className="text-[9px] font-sans font-semibold ml-1 opacity-75">({massPair.note})</span>}
                 </div>
               </div>
             </div>
 
             {/* Protons / Neutrons / Electrons */}
-            <div className="grid grid-cols-3 gap-2 text-center mt-6 pt-5 border-t border-white/10">
-              <div>
-                <div className="text-xs text-slate-400">Protons</div>
-                <div className="text-2xl font-bold text-white mt-1">{element.z}</div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400">Neutrons</div>
-                <div className="text-2xl font-bold text-white mt-1">{neutrons}</div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400">Electrons</div>
-                <div className="text-2xl font-bold text-white mt-1">{element.z}</div>
-              </div>
+            <div className="grid grid-cols-3 gap-2 text-center mt-4 pt-4 border-t" style={{ borderColor: isDark ? "rgba(255,255,255,0.1)" : "#e2e8f0" }}>
+              {[
+                { label: "Protons", val: element.z },
+                { label: "Neutrons", val: neutrons },
+                { label: "Electrons", val: element.z },
+              ].map((item) => (
+                <div key={item.label} className={`rounded-xl py-2.5 ${isDark ? "bg-white/5" : "bg-white border border-slate-200/70"}`}>
+                  <div className={`text-[11px] ${isDark ? "text-slate-400" : "text-slate-500"}`}>{item.label}</div>
+                  <div className="text-xl font-extrabold mt-0.5 tabular-nums">{item.val}</div>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Card 3: Oxidation States (JEE / Board) */}
+          {/* Oxidation States */}
           <div className={`${cardClass} space-y-4`}>
-            <span className={badgeClass}>Oxidation States</span>
+            <span className={sectionLabel}>Oxidation States</span>
             <div className="flex flex-wrap gap-2">
               {element.oxidationStates.map((ox) => {
                 const isCommon = element.commonOxStates.includes(ox);
                 return (
                   <span
                     key={ox}
-                    className={`px-3.5 py-1.5 rounded-lg text-sm font-mono border ${
+                    className={`px-3.5 py-1.5 rounded-xl text-sm font-mono border transition-colors ${
                       isCommon
-                        ? "font-bold text-white border-white/40"
-                        : "text-slate-300 bg-white/5 border-white/10"
+                        ? "font-bold shadow-xs"
+                        : isDark
+                        ? "text-slate-300 bg-white/5 border-white/10"
+                        : "text-slate-600 bg-white border-slate-200"
                     }`}
-                    style={isCommon ? { backgroundColor: `${cat.color}55`, borderColor: cat.color } : undefined}
+                    style={
+                      isCommon
+                        ? { backgroundColor: tileBg, borderColor: tileText, color: tileText }
+                        : undefined
+                    }
                   >
                     {ox}
                   </span>
                 );
               })}
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className={`text-xs leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}>
               Highlighted states are most common / stable.
               {element.block === "p" && element.period >= 6 && (
-                <span className="text-amber-300"> Inert pair effect strongly stabilizes the lower state (+{element.valency === 3 ? 1 : element.valency - 2}).</span>
+                <span className="text-amber-600 dark:text-amber-300 font-medium">
+                  {" "}Inert pair effect stabilizes the lower state (+{element.valency === 3 ? 1 : element.valency - 2}).
+                </span>
               )}
               {element.category === "lanthanide" && (
-                <span className="text-amber-300"> +3 is the dominant stable state across Lanthanides.</span>
+                <span className="text-amber-600 dark:text-amber-300 font-medium">
+                  {" "}+3 is the dominant stable oxidation state across Lanthanides.
+                </span>
               )}
             </p>
           </div>
         </div>
 
-        {/* RIGHT 2 COLUMNS: Card 1 (Shells + Bohr), Card 2 (Properties), Card 4 (JEE Must-Knows) */}
+        {/* RIGHT 2 COLUMNS: Interactive 3D Models (3D Atom | Crystal Lattice | VBT/VSEPR) + Properties + Notes */}
         <div className="lg:col-span-8 space-y-5">
-          {/* Card 1: Identity & Shell Structure */}
-          <div className={`${cardClass} grid grid-cols-1 md:grid-cols-12 gap-6 items-center`}>
-            <div className="md:col-span-7 space-y-4">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className={badgeClass}>Identity &amp; Shell Structure</span>
+          <div className={`${cardClass} grid grid-cols-1 md:grid-cols-12 gap-6 items-start`}>
+            {/* Left Info matching active 3D Mode */}
+            <div className="md:col-span-6 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={sectionLabel}>Electronic Config &amp; Family</span>
                 {element.isException && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                    <AlertTriangle className="w-3.5 h-3.5" /> Aufbau Exception
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+                    <AlertTriangle className="w-3 h-3" /> Aufbau Exception
                   </span>
                 )}
               </div>
 
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between gap-4 border-b border-white/10 pb-2">
-                  <span className="text-slate-400">Atomic Mass</span>
-                  <span className="font-semibold text-white">{element.mass} u</span>
+              <div className="rounded-xl border px-3.5 py-3" style={{ backgroundColor: tileBg, borderColor: tileBorder }}>
+                <div className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${isDark ? "text-slate-300" : "text-slate-600"}`}>
+                  Full Subshell Configuration
                 </div>
-                <div className="flex justify-between gap-4 border-b border-white/10 pb-2">
-                  <span className="text-slate-400">Category</span>
-                  <span className="font-semibold" style={{ color: "#f8fafc" }}>
-                    <span className="inline-block w-2.5 h-2.5 rounded-sm mr-2 align-middle" style={{ backgroundColor: cat.color }} />
-                    {element.categoryLabel}
-                  </span>
+                <div className="text-base sm:text-lg font-mono font-bold break-words" style={{ color: tileText }}>
+                  {element.config}
                 </div>
-                <div className="flex justify-between gap-4 border-b border-white/10 pb-2">
-                  <span className="text-slate-400">Phase (STP)</span>
-                  <span className="font-semibold text-white">{element.phase}</span>
+              </div>
+
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between gap-4 border-b pb-2" style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "#e2e8f0" }}>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Family</span>
+                  <span className="font-semibold text-right">{getFamilyBadge(element)}</span>
                 </div>
-                <div className="flex justify-between gap-4 border-b border-white/10 pb-2">
-                  <span className="text-slate-400">Electrons per shell</span>
-                  <span className="font-mono font-semibold text-white">{element.shells.join(", ")}</span>
+                <div className="flex justify-between gap-4 border-b pb-2" style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "#e2e8f0" }}>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Shells (K, L, M…)</span>
+                  <span className="font-mono font-semibold">{element.shells.join(", ")}</span>
+                </div>
+                <div className="flex justify-between gap-4 border-b pb-2" style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "#e2e8f0" }}>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Crystal Lattice</span>
+                  <span className="font-semibold">{crystal.name} ({crystal.shortCode})</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-slate-400">Electronic Config</span>
-                  <span className={`font-mono font-bold ${element.isException ? "text-amber-300" : "text-white"}`}>
-                    {element.config}
-                  </span>
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>VBT / VSEPR</span>
+                  <span className="font-semibold">{vsepr.example} · {vsepr.hybridization}</span>
                 </div>
               </div>
             </div>
 
-            {/* Animated Rotating Bohr Shell Model */}
-            <div className="md:col-span-5 flex flex-col items-center justify-center">
-              <div className="w-48 h-48 flex items-center justify-center">
-                <BohrPreview3D
+            {/* Interactive 3D Viewport */}
+            <div className="md:col-span-6 flex flex-col items-center space-y-3">
+              <div
+                className={`relative w-full h-56 rounded-2xl border flex items-center justify-center overflow-hidden ${
+                  isDark ? "bg-[#0a0d14] border-white/10" : "bg-white border-slate-200/80 shadow-inner"
+                }`}
+              >
+                <ElementModel3D
+                  mode={modelMode}
                   shells={element.shells}
-                  mode="bohr"
-                  accentColor={cat.color}
-                  size={192}
-                  interactive
+                  latticeKind={crystal.kind}
+                  vsepr={vsepr}
+                  accentColor={st.accent}
+                  isDark={isDark}
+                  className="w-full h-full"
                 />
+                <div className={`absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full text-[10px] font-medium pointer-events-none ${isDark ? "bg-black/55 text-slate-300" : "bg-white/90 text-slate-500 border border-slate-200/70"}`}>
+                  Drag to rotate · Scroll to zoom
+                </div>
               </div>
-              <span className="text-xs text-slate-400 mt-1">Drag to tilt · Simplified Bohr shell view</span>
+
+              {/* 3 Distinct Interactive Model Switcher Tabs */}
+              <div className={`flex items-center gap-1 p-1 rounded-xl border ${isDark ? "bg-white/5 border-white/10" : "bg-white border-slate-200"}`}>
+                {[
+                  { id: "orbital3d" as ElementModelMode, label: "3D Atom", icon: Orbit },
+                  { id: "crystal" as ElementModelMode, label: `Crystal (${crystal.shortCode})`, icon: Grid3x3 },
+                  { id: "vsepr" as ElementModelMode, label: "VBT / VSEPR", icon: FlaskConical },
+                ].map((m) => {
+                  const Icon = m.icon;
+                  const active = modelMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => setModelMode(m.id)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        active
+                          ? isDark
+                            ? "bg-white text-slate-950 shadow-sm"
+                            : "bg-slate-900 text-white shadow-sm"
+                          : isDark
+                          ? "text-slate-400 hover:text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Context-Sensitive Structure Info Box */}
+              {modelMode === "crystal" && (
+                <div className={`w-full rounded-xl border p-3 text-xs space-y-1 ${isDark ? "bg-white/5 border-white/10" : "bg-white border-slate-200/80"}`}>
+                  <div className="flex flex-wrap justify-between gap-2 font-semibold">
+                    <span>{crystal.name}</span>
+                    <span className={isDark ? "text-slate-400" : "text-slate-500"}>
+                      Z = {crystal.atomsPerCell} · CN = {crystal.coordination} · {crystal.packingEfficiency}
+                    </span>
+                  </div>
+                  <p className={isDark ? "text-slate-400" : "text-slate-600"}>{crystal.note}</p>
+                </div>
+              )}
+
+              {modelMode === "vsepr" && (
+                <div className={`w-full rounded-xl border p-3 text-xs space-y-1 ${isDark ? "bg-white/5 border-white/10" : "bg-white border-slate-200/80"}`}>
+                  <div className="flex flex-wrap justify-between gap-2 font-semibold">
+                    <span>{vsepr.example} — {vsepr.geometry}</span>
+                    <span className="text-amber-600 dark:text-amber-300">{vsepr.hybridization} · {vsepr.bondAngle}</span>
+                  </div>
+                  <p className={isDark ? "text-slate-400" : "text-slate-600"}>
+                    BP = {vsepr.bp}, LP = {vsepr.lp} (orange lobes = lone pairs). {vsepr.note}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Card 2: Periodic Properties Snapshot */}
+          {/* Periodic Properties Snapshot */}
           <div className={`${cardClass} space-y-4`}>
-            <span className={badgeClass}>Periodic Properties Snapshot</span>
+            <span className={sectionLabel}>Class 11–12 Periodic Properties</span>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
               {[
@@ -233,29 +380,34 @@ export function ElementJeeSheet({ element, onBack, onNavigate }: ElementJeeSheet
                 { label: "1st IE (IE₁)", value: element.ie1KjMol ? `${element.ie1KjMol}` : "N/A", note: "kJ/mol" },
                 { label: "Electron Affinity", value: element.eaKjMol !== null ? `${element.eaKjMol}` : "N/A", note: "kJ/mol (ΔE)" },
               ].map((stat) => (
-                <div key={stat.label} className="rounded-xl bg-[#0e1118] border border-white/10 p-3.5 space-y-1">
-                  <div className="text-xs text-slate-400">{stat.label}</div>
-                  <div className="text-lg font-bold text-white font-mono">{stat.value}</div>
-                  <div className="text-xs text-slate-500">{stat.note}</div>
+                <div
+                  key={stat.label}
+                  className={`rounded-xl border p-3.5 space-y-1 ${
+                    isDark ? "bg-[#0e1118] border-white/10" : "bg-white border-slate-200/80"
+                  }`}
+                >
+                  <div className={`text-[11px] font-medium ${isDark ? "text-slate-400" : "text-slate-500"}`}>{stat.label}</div>
+                  <div className="text-lg font-extrabold font-mono">{stat.value}</div>
+                  <div className={`text-[10px] ${isDark ? "text-slate-500" : "text-slate-400"}`}>{stat.note}</div>
                 </div>
               ))}
             </div>
 
             {element.ieExceptionNote && (
-              <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3.5 py-2.5 flex items-center gap-2">
+              <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/12 border border-amber-500/35 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span><strong>JEE IE₁ Anomaly:</strong> {element.ieExceptionNote}</span>
               </div>
             )}
           </div>
 
-          {/* Card 4: NCERT / Board & JEE Must-Knows */}
+          {/* JEE Main, Advanced & NCERT Must-Knows */}
           <div className={`${cardClass} space-y-4`}>
             <div className="flex items-center gap-2">
-              <span className={badgeClass}>NCERT / Board &amp; JEE Must-Knows</span>
-              <Sparkles className="w-4 h-4 text-sky-400" />
+              <span className={sectionLabel}>JEE Main · Advanced &amp; Class 11–12 Key Notes</span>
+              <Sparkles className="w-4 h-4 text-sky-500" />
             </div>
-            <ul className="space-y-2.5 text-sm text-slate-200 leading-relaxed list-disc list-inside">
+            <ul className={`space-y-2.5 text-sm leading-relaxed list-disc list-inside ${isDark ? "text-slate-200" : "text-slate-700"}`}>
               {element.jeeNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}

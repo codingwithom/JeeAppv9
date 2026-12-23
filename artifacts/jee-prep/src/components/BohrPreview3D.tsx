@@ -4,29 +4,33 @@ import * as THREE from "three";
 interface BohrPreview3DProps {
   /** Shell electron counts, e.g. [2, 8, 12, 2] for Ti */
   shells: number[];
-  /** Visual variant: "cube" matches the inline video preview; "bohr" renders the full orbital ring model */
-  mode?: "cube" | "bohr";
+  /** Visual variant: "orbital3d" (multi-plane 3D atom), "bohr" (concentric shells), or "cube" */
+  mode?: "cube" | "bohr" | "orbital3d";
   /** Accent hex color matching category or trend */
   accentColor?: string;
   size?: number;
   className?: string;
-  /** Optional interactive mouse drag rotation for the full detail sheet */
+  /** Optional interactive drag-to-rotate + scroll zoom */
   interactive?: boolean;
+  /** Theme polarity for high-contrast rendering in both light and dark modes */
+  isDark?: boolean;
 }
 
 /**
- * Lightweight Three.js animated preview for the Periodic Table.
- * - mode="cube": crisp rotating isometric wireframe cube (matches inline preview in reference video)
- * - mode="bohr": animated concentric Bohr shells with orbiting electrons & central nucleus
- * Always disposes geometries, materials, and WebGL renderer cleanly on unmount.
+ * Interactive Three.js 3D Atomic Model for the Periodic Table.
+ * - mode="orbital3d": tilted multi-plane 3D electron shells orbiting a glowing nucleus
+ * - mode="bohr": concentric planar Bohr K,L,M,N shell model (tiltable)
+ * - mode="cube": crisp rotating isometric wireframe cube
+ * Supports pointer/touch drag rotation & zoom in interactive mode.
  */
 export function BohrPreview3D({
   shells,
-  mode = "bohr",
-  accentColor = "#38bdf8",
-  size = 180,
+  mode = "orbital3d",
+  accentColor = "#3b82f6",
+  size = 200,
   className = "",
   interactive = false,
+  isDark = true,
 }: BohrPreview3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -51,12 +55,16 @@ export function BohrPreview3D({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 100);
-    camera.position.set(0, 0, mode === "cube" ? 4.2 : 6.2);
+    const defaultZ = mode === "cube" ? 4.2 : 6.2;
+    camera.position.set(0, 0, defaultZ);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.0));
-    const key = new THREE.DirectionalLight(0xffffff, 1.2);
-    key.position.set(4, 5, 5);
+    scene.add(new THREE.AmbientLight(0xffffff, isDark ? 0.9 : 1.15));
+    const key = new THREE.DirectionalLight(0xffffff, isDark ? 1.35 : 1.0);
+    key.position.set(4, 5, 6);
     scene.add(key);
+    const rim = new THREE.DirectionalLight(accentColor, isDark ? 0.9 : 0.45);
+    rim.position.set(-5, -3, -4);
+    scene.add(rim);
 
     const disposables: Array<{ dispose: () => void }> = [];
     const track = <T extends { dispose: () => void }>(x: T): T => {
@@ -68,86 +76,156 @@ export function BohrPreview3D({
     scene.add(root);
 
     const color = new THREE.Color(accentColor);
-    const electrons: Array<{ mesh: THREE.Mesh; r: number; angle: number; speed: number }> = [];
+    const electrons: Array<{
+      mesh: THREE.Mesh;
+      r: number;
+      angle: number;
+      speed: number;
+    }> = [];
 
     if (mode === "cube") {
-      // Rotating crisp isometric wireframe cube + subtle inner glowing core (matches video inline drawer)
+      const wireColor = isDark ? 0xffffff : color.getHex();
       const boxGeo = track(new THREE.BoxGeometry(1.75, 1.75, 1.75));
       const edgesGeo = track(new THREE.EdgesGeometry(boxGeo));
-      const edgesMat = track(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 }));
-      const wire = new THREE.LineSegments(edgesGeo, edgesMat);
-      root.add(wire);
+      const edgesMat = track(
+        new THREE.LineBasicMaterial({ color: wireColor, transparent: true, opacity: isDark ? 0.9 : 0.75 })
+      );
+      root.add(new THREE.LineSegments(edgesGeo, edgesMat));
 
       const innerFaceMat = track(
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({
+          color: wireColor,
+          transparent: true,
+          opacity: isDark ? 0.08 : 0.06,
+          side: THREE.DoubleSide,
+        })
       );
       root.add(new THREE.Mesh(boxGeo, innerFaceMat));
 
-      // Subtle inner diagonal lattice line
       const innerGeo = track(new THREE.OctahedronGeometry(0.62));
       const innerEdge = track(new THREE.EdgesGeometry(innerGeo));
-      const innerMat = track(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
+      const innerMat = track(
+        new THREE.LineBasicMaterial({ color: wireColor, transparent: true, opacity: 0.45 })
+      );
       root.add(new THREE.LineSegments(innerEdge, innerMat));
       root.rotation.set(0.52, 0.72, 0);
     } else {
-      // Clean high-contrast 2.5D/3D Bohr atom matching the video's full-view shell diagram
-      const nucGeo = track(new THREE.SphereGeometry(0.32, 24, 24));
-      const nucMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: color, emissiveIntensity: 0.35 }));
+      // Glowing nucleus core
+      const nucGeo = track(new THREE.SphereGeometry(0.36, 28, 28));
+      const nucMat = track(
+        new THREE.MeshStandardMaterial({
+          color: isDark ? 0xffffff : color,
+          emissive: color,
+          emissiveIntensity: isDark ? 0.65 : 0.3,
+          roughness: 0.25,
+          metalness: 0.15,
+        })
+      );
       root.add(new THREE.Mesh(nucGeo, nucMat));
+
+      // Subtle translucent halo around nucleus
+      const haloGeo = track(new THREE.SphereGeometry(0.52, 20, 20));
+      const haloMat = track(
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: isDark ? 0.22 : 0.14,
+          depthWrite: false,
+        })
+      );
+      root.add(new THREE.Mesh(haloGeo, haloMat));
 
       const count = shells.length;
       const maxR = 2.25;
-      const minR = 0.68;
-      const eGeo = track(new THREE.SphereGeometry(0.095, 14, 14));
-      const eMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      const ringMat = track(new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 }));
+      const minR = 0.82;
+      const eGeo = track(new THREE.SphereGeometry(0.095, 16, 16));
+      const eMat = track(
+        new THREE.MeshStandardMaterial({
+          color: isDark ? 0xffffff : color.clone().multiplyScalar(0.75),
+          emissive: isDark ? color : color.clone().multiplyScalar(0.45),
+          emissiveIntensity: isDark ? 0.85 : 0.25,
+          roughness: 0.2,
+        })
+      );
+      const ringColor = isDark ? 0xcbd5e1 : color.getHex();
+      const ringMat = track(
+        new THREE.MeshBasicMaterial({
+          color: ringColor,
+          transparent: true,
+          opacity: isDark ? 0.42 : 0.38,
+        })
+      );
 
       shells.forEach((nElec, idx) => {
-        const r = count === 1 ? 1.35 : minR + (idx / (count - 1)) * (maxR - minR);
-        const ringGeo = track(new THREE.TorusGeometry(r, 0.018, 8, 72));
-        root.add(new THREE.Mesh(ringGeo, ringMat));
+        const r = count === 1 ? 1.45 : minR + (idx / (count - 1)) * (maxR - minR);
+        const orbitGroup = new THREE.Group();
 
-        for (let i = 0; i < nElec; i++) {
+        if (mode === "orbital3d") {
+          // Give each shell a distinct 3D tilt plane for authentic spatial atom look
+          orbitGroup.rotation.x = 0.55 + (idx * 0.68) % Math.PI;
+          orbitGroup.rotation.y = (idx * 0.95) % Math.PI;
+          orbitGroup.rotation.z = (idx * 0.4) % Math.PI;
+        }
+
+        const ringGeo = track(new THREE.TorusGeometry(r, 0.017, 10, 84));
+        orbitGroup.add(new THREE.Mesh(ringGeo, ringMat));
+
+        const maxVisible = Math.min(nElec, 32);
+        for (let i = 0; i < maxVisible; i++) {
           const m = new THREE.Mesh(eGeo, eMat);
-          const angle = (i / nElec) * Math.PI * 2;
+          const angle = (i / maxVisible) * Math.PI * 2;
           m.position.set(Math.cos(angle) * r, Math.sin(angle) * r, 0);
-          root.add(m);
+          orbitGroup.add(m);
           electrons.push({
             mesh: m,
             r,
             angle,
-            speed: (0.75 / (1 + idx * 0.25)) * (idx % 2 === 0 ? 1 : -1),
+            speed: (0.85 / (1 + idx * 0.22)) * (idx % 2 === 0 ? 1 : -1),
           });
         }
+
+        root.add(orbitGroup);
       });
     }
 
-    // Optional lightweight drag tilt for interactive mode
+    // Pointer/Touch drag rotation + wheel zoom
     let isDragging = false;
     let prevX = 0;
     let prevY = 0;
+    let targetZoom = defaultZ;
+
     const onDown = (e: PointerEvent) => {
       if (!interactive) return;
       isDragging = true;
       prevX = e.clientX;
       prevY = e.clientY;
+      (e.target as HTMLElement)?.setPointerCapture?.(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
       if (!isDragging) return;
-      root.rotation.y += (e.clientX - prevX) * 0.01;
-      root.rotation.x += (e.clientY - prevY) * 0.01;
+      root.rotation.y += (e.clientX - prevX) * 0.012;
+      root.rotation.x += (e.clientY - prevY) * 0.012;
       prevX = e.clientX;
       prevY = e.clientY;
     };
     const onUp = () => {
       isDragging = false;
     };
+    const onWheel = (e: WheelEvent) => {
+      if (!interactive) return;
+      e.preventDefault();
+      targetZoom = Math.max(3.6, Math.min(9.5, targetZoom + e.deltaY * 0.004));
+    };
 
     const dom = renderer.domElement;
+    dom.style.touchAction = interactive ? "none" : "auto";
+    dom.style.cursor = interactive ? "grab" : "default";
+
     if (interactive) {
       dom.addEventListener("pointerdown", onDown);
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
+      dom.addEventListener("wheel", onWheel, { passive: false });
     }
 
     let raf = 0;
@@ -157,6 +235,8 @@ export function BohrPreview3D({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
 
+      camera.position.z += (targetZoom - camera.position.z) * 0.12;
+
       if (mode === "cube") {
         root.rotation.y += dt * 0.72;
         root.rotation.x += dt * 0.28;
@@ -165,8 +245,12 @@ export function BohrPreview3D({
           e.angle += e.speed * dt;
           e.mesh.position.set(Math.cos(e.angle) * e.r, Math.sin(e.angle) * e.r, 0);
         }
-        if (!isDragging && interactive) {
-          root.rotation.y = Math.sin(now * 0.0004) * 0.22;
+        if (!isDragging) {
+          if (mode === "orbital3d") {
+            root.rotation.y += dt * 0.26;
+          } else if (interactive) {
+            root.rotation.y = Math.sin(now * 0.00045) * 0.22;
+          }
         }
       }
       renderer!.render(scene, camera);
@@ -191,6 +275,7 @@ export function BohrPreview3D({
         dom.removeEventListener("pointerdown", onDown);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
+        dom.removeEventListener("wheel", onWheel);
       }
       disposables.forEach((d) => {
         try {
@@ -199,7 +284,13 @@ export function BohrPreview3D({
       });
       renderer?.dispose();
     };
-  }, [shells, mode, accentColor, size, interactive]);
+  }, [shells, mode, accentColor, size, interactive, isDark]);
 
-  return <div ref={containerRef} className={className} style={{ width: className ? undefined : size, height: className ? undefined : size }} />;
+  return (
+    <div
+      ref={containerRef}
+      className={className}
+      style={{ width: className ? undefined : size, height: className ? undefined : size }}
+    />
+  );
 }

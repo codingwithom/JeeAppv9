@@ -6,9 +6,9 @@ import { CalendarWidget } from "@/components/CalendarWidget";
 import { ClockWidget } from "@/components/ClockWidget";
 import { StreakCard } from "@/components/StreakCard";
 import { TimeManagementWidget } from "@/components/TimeManagementWidget";
+import { WeatherTemperatureCard } from "@/components/WeatherTemperatureCard";
+import { WaterTrackerWidget } from "@/components/WaterTrackerWidget";
 import { Scene3DHero } from "@/components/Scene3DHero";
-import { useSeasonContext } from "@/context/SeasonContext";
-import { MapPin } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Lock,
@@ -253,7 +253,6 @@ const revealItem = (delay: number) => ({
 
 export default function HomePage() {
   const { user, selectedGoal } = useAppContext();
-  const { weather, requestLocationWeather, weatherStatus } = useSeasonContext();
   const [, navigate] = useLocation();
 
   const hour = new Date().getHours();
@@ -267,82 +266,70 @@ export default function HomePage() {
 
   return (
     <div className="dashboard-3d-stage min-h-full relative">
-      <div className="relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto pb-32 space-y-6">
-        {/* ── 1. Hero Header with Real Three.js + GSAP Interactive 3D Model ── */}
-        <motion.header
-          {...revealItem(0)}
-          className="studio-card studio-mesh-bg px-5 py-4 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 overflow-hidden"
-        >
-          <div className="space-y-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/12 border border-primary/25 text-primary text-[11px] font-semibold">
+      <div className="relative z-10 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto pb-32 space-y-5">
+        {/* ── Row 1: Hero Greeting (expanded) + Floating Water Glass ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+          <motion.header
+            {...revealItem(0)}
+            className="xl:col-span-9 studio-card studio-mesh-bg px-6 py-6 sm:px-9 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 overflow-hidden min-h-[172px]"
+          >
+            <div className="space-y-2.5 min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/12 border border-primary/25 text-primary text-[11px] font-semibold">
                 <Sparkles className="h-3 w-3" />
                 <span>{dateStr}</span>
               </div>
-              {selectedGoal && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted border border-border text-[11px] font-semibold text-foreground/80">
-                  <Target className="h-3 w-3 text-primary" />
-                  {selectedGoal.displayName}
-                </span>
-              )}
-              {weather ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-[11px] font-semibold text-sky-500 dark:text-sky-400">
-                  <MapPin className="h-3 w-3" />
-                  {weather.tempC}°C · {weather.label}{weather.city ? ` · ${weather.city}` : ""}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={requestLocationWeather}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted/70 hover:bg-primary/10 border border-border text-[11px] font-semibold text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-                  title="Allow location to show current temperature & live weather theme"
-                >
-                  <MapPin className="h-3 w-3" />
-                  {weatherStatus === "loading" ? "Locating..." : "Show Temp"}
-                </button>
-              )}
+              <h1 className="text-3xl sm:text-4xl font-extrabold font-display text-foreground tracking-tight leading-tight">
+                {greeting}, <span className="text-primary">{user}</span>
+              </h1>
+              <p className="text-muted-foreground text-sm sm:text-base max-w-xl">
+                Stay sharp. Deep focus beats long hours every single day.
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl xl:text-4xl font-extrabold font-display text-foreground tracking-tight leading-tight">
-              {greeting}, <span className="text-primary">{user}</span>
-            </h1>
-            <p className="text-muted-foreground text-sm max-w-xl">
-              Stay sharp. Deep focus beats long hours every single day.
-            </p>
-          </div>
 
-          <div className="flex items-center justify-center shrink-0">
-            <Scene3DHero size={160} />
-          </div>
-        </motion.header>
+            <div className="flex items-center justify-center shrink-0">
+              <Scene3DHero size={148} />
+            </div>
+          </motion.header>
 
-        {/* ── 2. Exam Overview Division (Countdown + Prep Streak) ── */}
-        <section className="space-y-2.5">
-          <SectionLabel label="Exam Overview" />
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-stretch">
-            <motion.div {...revealItem(0.05)} className="xl:col-span-8 flex">
-              <LockdownOverlay>
-                <CountdownTimer />
-              </LockdownOverlay>
-            </motion.div>
+          <motion.div
+            {...revealItem(0.04)}
+            className="xl:col-span-3 flex items-center justify-center py-2"
+          >
+            <WaterTrackerWidget />
+          </motion.div>
+        </div>
 
-            <motion.div {...revealItem(0.1)} className="xl:col-span-4 flex">
-              <div className="w-full h-full [&>*]:h-full">
-                <LockdownOverlay>
-                  <div className="h-full [&>*]:h-full [&>*]:flex [&>*]:flex-col [&>*]:justify-center">
-                    <StreakCard />
-                  </div>
-                </LockdownOverlay>
-              </div>
-            </motion.div>
-          </div>
+        {/* ── Row 2: Countdown Timer + Soft UI Temperature Card ── */}
+        <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+          <motion.div {...revealItem(0.08)} className="xl:col-span-8 flex">
+            <LockdownOverlay>
+              <CountdownTimer />
+            </LockdownOverlay>
+          </motion.div>
+
+          <motion.div {...revealItem(0.12)} className="xl:col-span-4 flex [&>*]:w-full min-h-[220px]">
+            <WeatherTemperatureCard />
+          </motion.div>
         </section>
 
-        {/* ── 3. Quick Access Division (5 balanced tiles, no AI Quiz) ── */}
-        <section className="space-y-2.5">
-          <SectionLabel label="Quick Access" />
+        {/* ── Row 3: Live Clock + Today's Schedule (swapped with Streak) ── */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <motion.div {...revealItem(0.16)} className="lg:col-span-6 min-h-[220px] flex [&>*]:w-full">
+            <ClockWidget />
+          </motion.div>
+
+          <motion.div {...revealItem(0.2)} className="lg:col-span-6 min-h-[220px] max-h-[260px] flex [&>*]:w-full">
+            <LockdownOverlay>
+              <CalendarWidget />
+            </LockdownOverlay>
+          </motion.div>
+        </section>
+
+        {/* ── Row 4: Compact Horizontal Quick Links + Prep Streak (swapped with Schedule) ── */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <motion.div
-            {...revealItem(0.14)}
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4"
+            {...revealItem(0.24)}
+            className="lg:col-span-6 grid grid-cols-5 gap-2 sm:gap-2.5 items-stretch content-center"
           >
             {QUICK_LINKS.map((item) => {
               const Icon = item.icon;
@@ -351,53 +338,34 @@ export default function HomePage() {
                   key={item.path}
                   type="button"
                   onClick={() => navigate(item.path)}
-                  className="studio-card w-full p-4 text-left flex flex-col gap-3 group cursor-pointer hover:-translate-y-0.5 transition-transform"
+                  className="studio-card h-20 sm:h-24 w-full px-1.5 py-2 flex flex-col items-center justify-center text-center gap-1.5 group cursor-pointer hover:-translate-y-0.5 hover:shadow-md transition-all duration-200"
                 >
-                  <div className="flex items-center justify-between w-full">
-                    <span
-                      className={`h-9 w-9 rounded-xl border flex items-center justify-center ${item.tone}`}
-                    >
-                      <Icon className="h-4.5 w-4.5" />
-                    </span>
-                    <ArrowUpRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-foreground truncate leading-tight">
-                      {item.label}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                      {item.sub}
-                    </p>
-                  </div>
+                  <span
+                    className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-200 ${item.tone}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <p className="text-[10px] font-bold text-foreground leading-tight truncate w-full">
+                    {item.label}
+                  </p>
                 </button>
               );
             })}
           </motion.div>
-        </section>
 
-        {/* ── 4. Live Clock & Today's Schedule (balanced equal heights) ── */}
-        <section className="space-y-2.5">
-          <SectionLabel label="Clock & Schedule" />
-          <motion.div
-            {...revealItem(0.18)}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch"
-          >
-            <div className="lg:col-span-5 h-[290px] sm:h-[300px]">
-              <ClockWidget />
-            </div>
-
-            <div className="lg:col-span-7 h-[290px] sm:h-[300px]">
-              <LockdownOverlay>
-                <CalendarWidget />
-              </LockdownOverlay>
-            </div>
+          <motion.div {...revealItem(0.28)} className="lg:col-span-6 min-h-[190px] flex [&>*]:w-full">
+            <LockdownOverlay>
+              <div className="h-full [&>*]:h-full [&>*]:flex [&>*]:flex-col [&>*]:justify-center">
+                <StreakCard />
+              </div>
+            </LockdownOverlay>
           </motion.div>
         </section>
 
-        {/* ── 5. Time Management Division (no Focus Garden) ── */}
+        {/* ── Row 5: Time Management (full-width clean foundation) ── */}
         <section className="space-y-2.5">
           <SectionLabel label="Time Management" />
-          <motion.div {...revealItem(0.22)}>
+          <motion.div {...revealItem(0.32)}>
             <TimeManagementWidget />
           </motion.div>
         </section>

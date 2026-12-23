@@ -199,7 +199,7 @@ export function MiniPlayer() {
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: 18, opacity: 0, scale: 0.92 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 h-9 px-3 w-[236px] rounded-full ${bgClass} backdrop-blur-xl border border-border shadow-xl flex items-center gap-2.5 z-50 cursor-pointer group hover:scale-[1.03] active:scale-[0.98] transition-colors`}
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 h-9 px-3 w-[236px] rounded-full ${bgClass} backdrop-blur-xl border border-border shadow-xl flex items-center gap-2.5 z-[100] cursor-pointer group hover:scale-[1.03] active:scale-[0.98] transition-colors`}
           onClick={() => setIsMinimized(false)}
           title="Expand audio player"
         >
@@ -219,7 +219,7 @@ export function MiniPlayer() {
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: 28, opacity: 0, scale: 0.985 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className={`fixed bottom-0 left-0 right-0 h-20 px-4 sm:px-6 ${bgClass} backdrop-blur-xl border-t flex items-center z-50 transition-colors duration-300 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]`}
+          className={`fixed bottom-0 left-0 right-0 h-20 px-4 sm:px-6 ${bgClass} backdrop-blur-xl border-t flex items-center z-[100] transition-colors duration-300 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]`}
           onMouseMove={e => {
             if (isDraggingVolume && volumeBarRef.current) {
               const rect = volumeBarRef.current.getBoundingClientRect();

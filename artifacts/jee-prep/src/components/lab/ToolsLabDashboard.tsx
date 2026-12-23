@@ -46,6 +46,7 @@ import { InlineTexText } from "./SimulatorWorkspace";
 const SIMULATOR_COMPONENTS: Record<string, React.LazyExoticComponent<React.ComponentType<SimulatorProps>>> = {
   "periodic-table": React.lazy(() => import("./simulators/PeriodicTable3D")),
   "vsepr": React.lazy(() => import("./simulators/VseprExplorer")),
+  "orbital-bonding": React.lazy(() => import("./simulators/OrbitalBondingLab")),
   "coordinate-geometry": React.lazy(() => import("./simulators/CoordinateGeometry3D")),
   "crystal-lattice": React.lazy(() => import("./simulators/CrystalLattice")),
   "projectile-motion": React.lazy(() => import("./simulators/ProjectileMotion")),
@@ -60,6 +61,7 @@ const SIMULATOR_COMPONENTS: Record<string, React.LazyExoticComponent<React.Compo
 const SIM_ICONS: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
   "periodic-table": Atom,
   "vsepr": FlaskConical,
+  "orbital-bonding": Orbit,
   "coordinate-geometry": Compass,
   "crystal-lattice": Grid3x3,
   "projectile-motion": Zap,

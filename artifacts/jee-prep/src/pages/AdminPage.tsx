@@ -17,6 +17,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { StudySessionWidget } from "@/components/StudySessionWidget";
 import { SeasonAdminCard } from "@/components/SeasonAdminCard";
+import { WaterAdminCard } from "@/components/WaterAdminCard";
+import { RealtimeActiveTimerBanner, ScreenTimeAdminCard } from "@/components/ScreenTimeAdminCard";
 import { Sparkles } from "lucide-react";
 import {
   PieChart,
@@ -2020,6 +2022,7 @@ export default function AdminPage() {
         </div>
         <div id="admin-overview" className="scroll-mt-16">
         <Section title="Overview" icon={LayoutDashboard}>
+          <RealtimeActiveTimerBanner />
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
             <StatCard
               icon={Timer}
@@ -2679,166 +2682,133 @@ export default function AdminPage() {
           </div>
           <StudyHeatmap records={stats.timeTracking.records} />
 
-          {/* Todo Completions Spike — 365 days */}
-          <div className="mt-4 bg-card border border-border rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Todo Completions — 365 Days
-              </p>
-              <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-lg border border-border/50">
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md hover:bg-background shadow-sm transition-all" onClick={() => setSpikeOffset(o => o - 365)}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                {spikeOffset !== 0 && (
-                  <Button variant="ghost" size="sm" className="h-6 text-[10px] px-2 rounded-md hover:bg-background shadow-sm transition-all" onClick={() => setSpikeOffset(0)}>
-                    Today
-                  </Button>
-                )}
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md hover:bg-background shadow-sm transition-all" onClick={() => setSpikeOffset(o => o + 365)}>
-                  <ChevRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-            <p className="text-[10px] text-muted-foreground/60 mb-3">
-              Updates every 60 seconds · green = completed, blue = total · Use brush to zoom
-            </p>
-            <ResponsiveContainer width="100%" height={180}>
-              <AreaChart
-                data={spikeData}
-                margin={{ top: 4, right: 4, left: -24, bottom: 0 }}
+          {/* Calendar Events — 365 Days (Redesigned with summary stats & smooth animation) */}
+          {(() => {
+            const totalScheduled = spikeData.reduce((acc, d) => acc + (d.events || 0), 0);
+            const activeDays = spikeData.filter((d) => (d.events || 0) > 0).length;
+            const peakDay = spikeData.reduce((m, d) => Math.max(m, d.events || 0), 0);
+            return (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                className="mt-4 relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-card via-card to-violet-500/5 p-5 shadow-sm"
               >
-                <defs>
-                  <linearGradient
-                    id="grad-todo-total"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient
-                    id="grad-todo-done"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="5%" stopColor="#22C55E" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#22C55E" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 8, fill: "hsl(var(--muted-foreground))" }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={30}
-                />
-                <YAxis
-                  tick={{ fontSize: 8, fill: "hsl(var(--muted-foreground))" }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip content={<ChartTooltip />} />
-                <Area
-                  type="monotone"
-                  dataKey="total"
-                  name="Total Todos"
-                  stroke="#3B82F6"
-                  strokeWidth={1.5}
-                  fill="url(#grad-todo-total)"
-                  dot={false}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="completed"
-                  name="Completed"
-                  stroke="#22C55E"
-                  strokeWidth={2}
-                  fill="url(#grad-todo-done)"
-                  dot={false}
-                />
-                <Brush 
-                  dataKey="date" 
-                  height={20} 
-                  stroke="hsl(var(--primary))" 
-                  fill="hsl(var(--muted))" 
-                  tickFormatter={() => ""} 
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+                {/* Soft ambient corner glow */}
+                <div className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-violet-500/15 blur-3xl" />
 
-          {/* Calendar Events Spike — 365 days */}
-          <div className="mt-4 bg-card border border-border rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Calendar Events by Scheduled Date — 365 Days
-              </p>
-              <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-lg border border-border/50">
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md hover:bg-background shadow-sm transition-all" onClick={() => setSpikeOffset(o => o - 365)}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                {spikeOffset !== 0 && (
-                  <Button variant="ghost" size="sm" className="h-6 text-[10px] px-2 rounded-md hover:bg-background shadow-sm transition-all" onClick={() => setSpikeOffset(0)}>
-                    Today
-                  </Button>
-                )}
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md hover:bg-background shadow-sm transition-all" onClick={() => setSpikeOffset(o => o + 365)}>
-                  <ChevRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-            <p className="text-[10px] text-muted-foreground/60 mb-3">
-              Shows how many events are scheduled on each day · live reactive · Use brush to zoom
-            </p>
-            <ResponsiveContainer width="100%" height={180}>
-              <AreaChart
-                data={spikeData}
-                margin={{ top: 4, right: 4, left: -24, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="grad-cal-ev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 8, fill: "hsl(var(--muted-foreground))" }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={30}
-                />
-                <YAxis
-                  tick={{ fontSize: 8, fill: "hsl(var(--muted-foreground))" }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip content={<ChartTooltip />} />
-                <Area
-                  type="monotone"
-                  dataKey="events"
-                  name="Events Scheduled"
-                  stroke="#8B5CF6"
-                  strokeWidth={2}
-                  fill="url(#grad-cal-ev)"
-                  dot={false}
-                />
-                <Brush 
-                  dataKey="date" 
-                  height={20} 
-                  stroke="hsl(var(--primary))" 
-                  fill="hsl(var(--muted))" 
-                  tickFormatter={() => ""} 
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.8)]" />
+                      <p className="text-xs font-extrabold text-foreground uppercase tracking-wider">
+                        Calendar Events — 365 Days
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Scheduled events timeline · drag the bottom brush to zoom
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-500/12 text-violet-600 dark:text-violet-300 border border-violet-500/20 tabular-nums">
+                      {totalScheduled} Events
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500/12 text-cyan-600 dark:text-cyan-300 border border-cyan-500/20 tabular-nums">
+                      {activeDays} Active Days
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-300 border border-fuchsia-500/20 tabular-nums">
+                      Peak {peakDay}/day
+                    </span>
+
+                    <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 rounded-lg hover:bg-background shadow-xs transition-all"
+                        onClick={() => setSpikeOffset((o) => o - 365)}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                      {spikeOffset !== 0 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 text-[10px] px-2 rounded-lg hover:bg-background shadow-xs transition-all"
+                          onClick={() => setSpikeOffset(0)}
+                        >
+                          Today
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 rounded-lg hover:bg-background shadow-xs transition-all"
+                        onClick={() => setSpikeOffset((o) => o + 365)}
+                      >
+                        <ChevRight className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="relative z-10">
+                  <ResponsiveContainer width="100%" height={205}>
+                    <AreaChart
+                      data={spikeData}
+                      margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
+                    >
+                      <defs>
+                        <linearGradient id="grad-cal-ev-pro" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.48} />
+                          <stop offset="55%" stopColor="#06B6D4" stopOpacity={0.18} />
+                          <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0.01} />
+                        </linearGradient>
+                        <linearGradient id="stroke-cal-ev-pro" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#8B5CF6" />
+                          <stop offset="50%" stopColor="#EC4899" />
+                          <stop offset="100%" stopColor="#06B6D4" />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="hsl(var(--border))" opacity={0.45} />
+                      <XAxis
+                        dataKey="date"
+                        tick={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={32}
+                      />
+                      <YAxis
+                        tick={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
+                        axisLine={false}
+                        tickLine={false}
+                        allowDecimals={false}
+                      />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Area
+                        type="monotone"
+                        dataKey="events"
+                        name="Events Scheduled"
+                        stroke="url(#stroke-cal-ev-pro)"
+                        strokeWidth={2.5}
+                        fill="url(#grad-cal-ev-pro)"
+                        activeDot={{ r: 5, fill: "#8B5CF6", stroke: "#fff", strokeWidth: 2 }}
+                        animationDuration={750}
+                      />
+                      <Brush
+                        dataKey="date"
+                        height={22}
+                        stroke="#8B5CF6"
+                        fill="hsl(var(--muted))"
+                        travellerWidth={8}
+                        tickFormatter={() => ""}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </motion.div>
+            );
+          })()}
           
           <div className="mt-4 flex justify-center">
             <Button
@@ -2988,6 +2958,8 @@ export default function AdminPage() {
             <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 pb-3">
               {[
                 { id: "admin-season", label: "Season & Weather" },
+                { id: "admin-water", label: "Hydration & Water" },
+                { id: "admin-screentime", label: "Screen Time (TVA)" },
                 { id: "admin-backup", label: "Backup & Restore" },
                 { id: "admin-ai", label: "AI Engine & API" },
                 { id: "admin-prefs", label: "View Layout & Preferences" },
@@ -3012,6 +2984,28 @@ export default function AdminPage() {
                 <span>Season, Weather & Festival Effects</span>
               </div>
               <SeasonAdminCard />
+            </div>
+
+            <div className="border-t border-border/60" />
+
+            {/* Hydration & Water Reminder Settings */}
+            <div id="admin-water" className="scroll-mt-20 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Sparkles className="h-4 w-4 text-sky-500" />
+                <span>Hydration &amp; Water Reminder</span>
+              </div>
+              <WaterAdminCard />
+            </div>
+
+            <div className="border-t border-border/60" />
+
+            {/* Screen Time Restriction (TVA Lockdown) */}
+            <div id="admin-screentime" className="scroll-mt-20 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Sparkles className="h-4 w-4 text-orange-500" />
+                <span>Screen Time Restriction (TVA Lock)</span>
+              </div>
+              <ScreenTimeAdminCard />
             </div>
 
             <div className="border-t border-border/60" />

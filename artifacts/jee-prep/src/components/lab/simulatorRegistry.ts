@@ -120,6 +120,41 @@ export const SIMULATOR_REGISTRY: SimulatorMeta[] = [
     ],
   },
   {
+    id: "orbital-bonding",
+    title: "Sigma (σ) & Pi (π) Overlap Lab",
+    shortDesc: "Interactive 3D s–s, s–p, p–p head-on σ & lateral π overlaps plus double (1σ+1π) & triple (1σ+2π) bonds.",
+    category: "3d-science",
+    subject: "Chemistry",
+    topic: "Chemical Bonding (VBT)",
+    difficulty: "JEE Main",
+    recommended: true,
+    tags: ["Sigma", "Pi", "Overlap", "Hybridization"],
+    accentColor: "#6366f1",
+    edu: {
+      exploring: "Axial (σ) vs lateral (π) atomic orbital overlap and combined multiple bonds.",
+      concept: "Greater overlap extent gives a stronger bond: $\\sigma > \\pi$ at comparable $n$.",
+      formulas: [
+        { label: "Bond Order", expr: "\\mathrm{BO} = 1\\;(\\sigma),\\quad 2\\;(1\\sigma+1\\pi),\\quad 3\\;(1\\sigma+2\\pi)" },
+        { label: "Strength Order (same n)", expr: "p\\text{–}p\\,(\\sigma) > s\\text{–}p\\,(\\sigma) > s\\text{–}s\\,(\\sigma) > p\\text{–}p\\,(\\pi)" },
+      ],
+      variables: [],
+      observations: [],
+      applications: [],
+      mistakes: [
+        "A $\\pi$ bond cannot exist independently without a $\\sigma$ bond holding the nuclei together.",
+        "Rotation around a double bond ($1\\sigma+1\\pi$) is restricted, enabling cis–trans isomerism.",
+      ],
+      examNotes: [
+        "Ethene ($\\mathrm{C_2H_4}$): $sp^2$, $1\\sigma + 1\\pi$, bond length $\\approx 134\\;\\mathrm{pm}$.",
+        "Ethyne ($\\mathrm{C_2H_2}$): $sp$, $1\\sigma + 2\\pi$ (orthogonal), bond length $\\approx 120\\;\\mathrm{pm}$.",
+      ],
+    },
+    learnSteps: [],
+    challenges: [
+      { id: "ob-1", prompt: "Compare Triple Bond (1σ+2π) with Double Bond (1σ+1π) nodal planes.", hint: "Check orthogonal pᵧ and p_z clouds.", solutionNote: "Double bond has 1 nodal plane; triple bond has 2 orthogonal nodal planes." },
+    ],
+  },
+  {
     id: "coordinate-geometry",
     title: "3D Coordinate Geometry",
     shortDesc: "3D lines, planes, angles, intersections & skew-line shortest distance.",

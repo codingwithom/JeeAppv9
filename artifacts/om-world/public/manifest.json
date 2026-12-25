@@ -1,0 +1,26 @@
+{
+  "name": "OM World — Personal Command Center",
+  "short_name": "OM World",
+  "description": "Offline-first personal super-app for everyday tools, files, media, weather, and managing StudE & CloudUpload.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#0f172a",
+  "categories": ["productivity", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Dashboard", "url": "/" },
+    { "name": "Everyday Tools", "url": "/?view=tools" },
+    { "name": "File Opener", "url": "/?view=files" },
+    { "name": "Security Settings", "url": "/?view=settings" }
+  ]
+}

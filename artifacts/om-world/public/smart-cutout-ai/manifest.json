@@ -1,0 +1,25 @@
+{
+  "name": "Smart Cutout AI — Private Local Studio",
+  "short_name": "SmartCutoutAI",
+  "description": "100% browser-based, privacy-first image and video background removal studio powered by WebGPU and WebAssembly.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090B",
+  "theme_color": "#111827",
+  "categories": ["photo", "video", "graphics", "utilities"],
+  "icons": [
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Image Studio", "url": "./index.html#image" },
+    { "name": "Video Studio", "url": "./index.html#video" },
+    { "name": "Model Manager", "url": "./index.html#models" }
+  ]
+}

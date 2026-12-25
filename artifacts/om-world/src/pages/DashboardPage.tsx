@@ -61,6 +61,7 @@ import {
 } from "@/components/BotrixWidgets";
 import QuickToolModal from "@/components/QuickToolModal";
 import BgRemoverStudio from "@/components/BgRemoverStudio";
+import OpenFileSuite, { LIVE_OPENFILE_COUNT } from "@/components/OpenFileSuite";
 
 interface DashboardPageProps {
   session: AuthSession;
@@ -440,7 +441,7 @@ export default function DashboardPage({ session, onLogout, isOnline }: Dashboard
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-black/[0.06] py-2 bx-enter">
               {[
                 {
-                  val: String(liveCount).padStart(2, "0"),
+                  val: String(liveCount + LIVE_OPENFILE_COUNT).padStart(2, "0"),
                   label: "Tools Ready Offline",
                   icon: Settings,
                   start: 11,
@@ -780,28 +781,14 @@ export default function DashboardPage({ session, onLogout, isOnline }: Dashboard
           </>
         )}
 
-        {/* TOOLS / APPS GRID VIEW */}
-        {(tab === "tools" || tab === "apps") && (
-          <section className="space-y-4 bx-enter">
-            {tab === "tools" && (
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategory(cat.id)}
-                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap cursor-pointer transition ${
-                      category === cat.id
-                        ? "bg-[#222426] text-white"
-                        : "bg-white/75 text-[#5C6360] hover:text-[#111315]"
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-            )}
+        {/* TOOLS (OpenFile 555-tool Catalog + Built-in Local Workbenches in Botrix UI) */}
+        {tab === "tools" && (
+          <OpenFileSuite onOpenBgRemover={() => setTab("bg-remover")} />
+        )}
 
+        {/* APPS GRID VIEW */}
+        {tab === "apps" && (
+          <section className="space-y-4 bx-enter">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {filteredTools.map((mod) => {
                 const Icon = ICON_MAP[mod.icon];

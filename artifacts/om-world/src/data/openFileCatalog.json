@@ -1,0 +1,3504 @@
+{
+  "categories": [
+    {
+      "id": "pdf",
+      "name": "PDF Tools",
+      "blurb": "Merge, split, sign, protect and edit PDFs",
+      "color": "#F5A524"
+    },
+    {
+      "id": "convert",
+      "name": "Convert",
+      "blurb": "Move between PDF, Office, Markdown, HTML and images",
+      "color": "#F97316"
+    },
+    {
+      "id": "image",
+      "name": "Image",
+      "blurb": "Compress, resize, crop, remove backgrounds, upscale",
+      "color": "#10B981"
+    },
+    {
+      "id": "video",
+      "name": "Video",
+      "blurb": "Trim, compress, convert, GIF and record",
+      "color": "#38BDF8"
+    },
+    {
+      "id": "audio",
+      "name": "Audio",
+      "blurb": "Edit, convert, record and transcribe",
+      "color": "#14B8A6"
+    },
+    {
+      "id": "dev",
+      "name": "Developer",
+      "blurb": "JSON, JWT, regex, hashes, cURL and more",
+      "color": "#22D3EE"
+    },
+    {
+      "id": "text",
+      "name": "Text & Data",
+      "blurb": "Diff, count, convert tables, format text",
+      "color": "#84CC16"
+    },
+    {
+      "id": "design",
+      "name": "Design",
+      "blurb": "Colors, CSS, favicons, SVG, whiteboards",
+      "color": "#60A5FA"
+    },
+    {
+      "id": "data",
+      "name": "Data",
+      "blurb": "CSV, Excel, JSON, SQLite, Parquet, maps and GPS",
+      "color": "#0EA5E9"
+    },
+    {
+      "id": "ai",
+      "name": "AI",
+      "blurb": "On-device AI for images, text and documents",
+      "color": "#FBBF24"
+    },
+    {
+      "id": "3d",
+      "name": "3D",
+      "blurb": "View and convert GLB, GLTF, OBJ, STL, PLY and more",
+      "color": "#2DD4BF"
+    },
+    {
+      "id": "archive",
+      "name": "Archives",
+      "blurb": "Open and create ZIP, 7Z, TAR, GZ and RAR",
+      "color": "#A3A3A3"
+    },
+    {
+      "id": "ebook",
+      "name": "eBooks",
+      "blurb": "Read and convert EPUB, MOBI, FB2 and comics",
+      "color": "#FB923C"
+    },
+    {
+      "id": "font",
+      "name": "Fonts",
+      "blurb": "Convert, inspect and subset TTF, OTF, WOFF",
+      "color": "#FACC15"
+    },
+    {
+      "id": "cad",
+      "name": "CAD",
+      "blurb": "View and convert DXF and other drawings",
+      "color": "#4ADE80"
+    },
+    {
+      "id": "subtitle",
+      "name": "Subtitles",
+      "blurb": "Convert, sync and edit SRT, VTT, ASS",
+      "color": "#67E8F9"
+    },
+    {
+      "id": "privacy",
+      "name": "Security & Privacy",
+      "blurb": "Scrub metadata, lock files, hide messages, redact personal data",
+      "color": "#34D399"
+    },
+    {
+      "id": "geo",
+      "name": "Maps & GPS",
+      "blurb": "GPX elevation, splits, heatmaps, privacy zones and location codes",
+      "color": "#7DD3FC"
+    },
+    {
+      "id": "office",
+      "name": "Office & Sheets",
+      "blurb": "Merge, split, compare and pivot spreadsheets, clean Word files",
+      "color": "#F59E0B"
+    },
+    {
+      "id": "science",
+      "name": "Science & Education",
+      "blurb": "Equations, graphs, chemistry, matrices, logic and primes",
+      "color": "#A3E635"
+    },
+    {
+      "id": "creator",
+      "name": "Creator Studio",
+      "blurb": "Audiograms, vertical video, carousels, word clouds and chapters",
+      "color": "#FDBA74"
+    },
+    {
+      "id": "study",
+      "name": "Study & Classroom",
+      "blurb": "Flashcards, quizzes, worksheets, puzzles, citations and grades",
+      "color": "#FDE68A"
+    },
+    {
+      "id": "web",
+      "name": "Web & SEO",
+      "blurb": "robots.txt, sitemaps, redirects, schema, headers and on-page checks",
+      "color": "#06B6D4"
+    },
+    {
+      "id": "time",
+      "name": "Calendar & Time",
+      "blurb": "Calendar files, repeat rules, rotas, timesheets and printable planners",
+      "color": "#86EFAC"
+    },
+    {
+      "id": "finance",
+      "name": "Money & Finance",
+      "blurb": "Bank statements, receipts, loans, tax and shared expenses",
+      "color": "#BEF264"
+    },
+    {
+      "id": "health",
+      "name": "Health & Fitness",
+      "blurb": "FIT workouts, heart rate zones, Apple Health data, pace and body measures",
+      "color": "#5EEAD4"
+    },
+    {
+      "id": "llm",
+      "name": "AI Builder",
+      "blurb": "Token counts, RAG chunks, fine-tune datasets, model files, prompts and MCP configs",
+      "color": "#EAB308"
+    },
+    {
+      "id": "exports",
+      "name": "Data Exports",
+      "blurb": "Open the data apps give you: chats, music, followers, AI chats, watch and location history",
+      "color": "#6EE7B7"
+    }
+  ],
+  "tools": [
+    {
+      "slug": "merge-pdf",
+      "name": "Merge PDF",
+      "desc": "Combine multiple PDFs into one ordered document with drag-and-drop sorting.",
+      "category": "pdf"
+    },
+    {
+      "slug": "split-pdf",
+      "name": "Split PDF",
+      "desc": "Split by ranges, every N pages, or extract each page into a ZIP.",
+      "category": "pdf"
+    },
+    {
+      "slug": "compress-pdf",
+      "name": "Compress PDF",
+      "desc": "Shrink PDF size with smart image downsampling and stream compression.",
+      "category": "pdf"
+    },
+    {
+      "slug": "organize-pdf",
+      "name": "Organize PDF",
+      "desc": "Visually reorder, rotate, duplicate and delete pages with thumbnails.",
+      "category": "pdf"
+    },
+    {
+      "slug": "delete-pdf-pages",
+      "name": "Delete Pages",
+      "desc": "Remove selected pages and download the trimmed document.",
+      "category": "pdf"
+    },
+    {
+      "slug": "extract-pdf-pages",
+      "name": "Extract Pages",
+      "desc": "Pull selected pages into a brand-new PDF.",
+      "category": "pdf"
+    },
+    {
+      "slug": "rotate-pdf",
+      "name": "Rotate PDF",
+      "desc": "Rotate selected pages or the whole document.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-page-numbers",
+      "name": "Add Page Numbers",
+      "desc": "Stamp page numbers with position, format and font controls.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-watermark",
+      "name": "Watermark PDF",
+      "desc": "Stamp text or logo watermarks with opacity, rotation and tiling.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-header-footer",
+      "name": "Header & Footer",
+      "desc": "Add running headers and footers with dates, titles and page tokens.",
+      "category": "pdf"
+    },
+    {
+      "slug": "sign-pdf",
+      "name": "Sign PDF",
+      "desc": "Draw, type or upload a signature and place it anywhere, plus dates and initials.",
+      "category": "pdf"
+    },
+    {
+      "slug": "edit-pdf",
+      "name": "Edit PDF",
+      "desc": "Add text, shapes, highlights, images and freehand drawing to any page.",
+      "category": "pdf"
+    },
+    {
+      "slug": "protect-pdf",
+      "name": "Protect PDF",
+      "desc": "Encrypt a PDF with a password and set print/copy permissions.",
+      "category": "pdf"
+    },
+    {
+      "slug": "unlock-pdf",
+      "name": "Unlock PDF",
+      "desc": "Remove the password from a PDF you have access to.",
+      "category": "pdf"
+    },
+    {
+      "slug": "redact-pdf",
+      "name": "Redact PDF",
+      "desc": "Black out areas or auto-find emails, phones and card numbers, then flatten.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-grayscale",
+      "name": "PDF to Grayscale",
+      "desc": "Convert color PDFs to grayscale or high-contrast black & white.",
+      "category": "pdf"
+    },
+    {
+      "slug": "crop-pdf",
+      "name": "Crop PDF",
+      "desc": "Trim page margins visually or by exact measurements.",
+      "category": "pdf"
+    },
+    {
+      "slug": "flatten-pdf",
+      "name": "Flatten PDF",
+      "desc": "Flatten form fields and annotations into static page content.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-metadata",
+      "name": "PDF Metadata",
+      "desc": "View and edit title, author, subject, keywords and dates.",
+      "category": "pdf"
+    },
+    {
+      "slug": "fill-pdf-form",
+      "name": "Fill PDF Form",
+      "desc": "Detect form fields and fill text boxes, checkboxes and dropdowns.",
+      "category": "pdf"
+    },
+    {
+      "slug": "compare-pdf",
+      "name": "Compare PDF",
+      "desc": "Side-by-side text diff of two PDF versions.",
+      "category": "pdf"
+    },
+    {
+      "slug": "nup-pdf",
+      "name": "N-up / Booklet",
+      "desc": "Print 2, 4 or 9 pages per sheet, or impose a booklet.",
+      "category": "pdf"
+    },
+    {
+      "slug": "ocr-pdf",
+      "name": "OCR PDF",
+      "desc": "Recognise text in scanned PDFs and images in 10+ languages.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-reader",
+      "name": "PDF Reader",
+      "desc": "Fast viewer with search, zoom, thumbnails and outline.",
+      "category": "pdf"
+    },
+    {
+      "slug": "add-blank-pages",
+      "name": "Insert Pages",
+      "desc": "Insert blank pages or pages from another PDF at any position.",
+      "category": "pdf"
+    },
+    {
+      "slug": "repair-pdf",
+      "name": "Repair PDF",
+      "desc": "Rebuild broken or malformed PDFs by re-writing the document structure.",
+      "category": "pdf"
+    },
+    {
+      "slug": "invoice-generator",
+      "name": "Invoice Generator",
+      "desc": "Create GST/VAT invoices with automatic totals and a polished PDF.",
+      "category": "pdf"
+    },
+    {
+      "slug": "resume-builder",
+      "name": "Resume Builder",
+      "desc": "Fill a form, pick a template, download an ATS-friendly PDF resume.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-to-image",
+      "name": "PDF to Image",
+      "desc": "Export PDF pages as crisp PNG, JPG or WEBP at any DPI.",
+      "category": "convert"
+    },
+    {
+      "slug": "image-to-pdf",
+      "name": "Image to PDF",
+      "desc": "Combine JPG, PNG and WEBP into one PDF with page-size controls.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-text",
+      "name": "PDF to Text",
+      "desc": "Extract text from every page, with layout-aware ordering.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-word",
+      "name": "PDF to Word",
+      "desc": "Convert PDF text into an editable DOCX document.",
+      "category": "convert"
+    },
+    {
+      "slug": "word-to-pdf",
+      "name": "Word to PDF",
+      "desc": "Turn DOCX files into well-formatted PDFs.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-ppt",
+      "name": "PDF to PowerPoint",
+      "desc": "Turn each PDF page into a slide in a PPTX deck.",
+      "category": "convert"
+    },
+    {
+      "slug": "excel-to-pdf",
+      "name": "Excel to PDF",
+      "desc": "Render XLSX/CSV sheets as clean paginated PDF tables.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-excel",
+      "name": "PDF to Excel",
+      "desc": "Pull tabular text from PDFs into an XLSX spreadsheet.",
+      "category": "convert"
+    },
+    {
+      "slug": "markdown-to-pdf",
+      "name": "Markdown to PDF",
+      "desc": "Write Markdown with a live preview and export a beautiful PDF.",
+      "category": "convert"
+    },
+    {
+      "slug": "html-to-pdf",
+      "name": "HTML to PDF",
+      "desc": "Paste HTML or a URL and convert it into a PDF.",
+      "category": "convert"
+    },
+    {
+      "slug": "text-to-pdf",
+      "name": "Text to PDF",
+      "desc": "Turn plain text into a paginated PDF with fonts and margins.",
+      "category": "convert"
+    },
+    {
+      "slug": "heic-converter",
+      "name": "HEIC Converter",
+      "desc": "Convert Apple HEIC/HEIF photos to JPG, PNG or WEBP.",
+      "category": "convert"
+    },
+    {
+      "slug": "table-converter",
+      "name": "CSV & Excel Converter",
+      "desc": "Convert CSV, XLSX, JSON, Markdown, TSV, HTML and SQL both ways.",
+      "category": "convert"
+    },
+    {
+      "slug": "epub-to-pdf",
+      "name": "EPUB to PDF",
+      "desc": "Convert e-books into printable PDFs.",
+      "category": "convert"
+    },
+    {
+      "slug": "image-compressor",
+      "name": "Image Compressor",
+      "desc": "Shrink images in bulk with quality and width controls and live savings.",
+      "category": "image"
+    },
+    {
+      "slug": "image-converter",
+      "name": "Image Converter",
+      "desc": "Convert JPG, PNG, WEBP, AVIF, BMP, GIF and ICO in bulk.",
+      "category": "image"
+    },
+    {
+      "slug": "image-resizer",
+      "name": "Image Resizer",
+      "desc": "Resize to exact pixels, percentages or social presets.",
+      "category": "image"
+    },
+    {
+      "slug": "image-cropper",
+      "name": "Image Cropper",
+      "desc": "Crop with aspect ratios, social presets and circle avatars.",
+      "category": "image"
+    },
+    {
+      "slug": "background-remover",
+      "name": "Background Remover",
+      "desc": "Remove image backgrounds with on-device AI. Replace with color or blur.",
+      "category": "image"
+    },
+    {
+      "slug": "image-upscaler",
+      "name": "Image Upscaler",
+      "desc": "Upscale images 2× to 4× with AI super-resolution.",
+      "category": "image"
+    },
+    {
+      "slug": "image-rotate-flip",
+      "name": "Rotate & Flip",
+      "desc": "Rotate by any angle or flip images horizontally/vertically.",
+      "category": "image"
+    },
+    {
+      "slug": "image-watermark",
+      "name": "Image Watermark",
+      "desc": "Add text or logo watermarks to images in bulk.",
+      "category": "image"
+    },
+    {
+      "slug": "add-text-to-image",
+      "name": "Add Text to Image",
+      "desc": "Place styled text anywhere with fonts, shadows and outlines.",
+      "category": "image"
+    },
+    {
+      "slug": "rounded-corners",
+      "name": "Rounded Corners",
+      "desc": "Round image corners or make a perfect circle with transparency.",
+      "category": "image"
+    },
+    {
+      "slug": "image-filters",
+      "name": "Photo Editor & Filters",
+      "desc": "Brightness, contrast, saturation, blur, presets and more.",
+      "category": "image"
+    },
+    {
+      "slug": "blur-faces",
+      "name": "Blur & Redact Image",
+      "desc": "Auto-detect faces or paint areas to blur or pixelate.",
+      "category": "image"
+    },
+    {
+      "slug": "image-metadata-remover",
+      "name": "EXIF Viewer & Remover",
+      "desc": "Inspect camera/GPS metadata and strip it for privacy.",
+      "category": "image"
+    },
+    {
+      "slug": "image-to-svg",
+      "name": "Image to SVG",
+      "desc": "Vectorize PNG/JPG into scalable SVG paths.",
+      "category": "image"
+    },
+    {
+      "slug": "screenshot-studio",
+      "name": "Screenshot Studio",
+      "desc": "Beautify screenshots with backgrounds, padding, shadows and frames.",
+      "category": "image"
+    },
+    {
+      "slug": "collage-maker",
+      "name": "Collage Maker",
+      "desc": "Arrange photos into grid layouts with spacing and borders.",
+      "category": "image"
+    },
+    {
+      "slug": "meme-generator",
+      "name": "Meme Generator",
+      "desc": "Classic top/bottom caption memes from any image.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-maker",
+      "name": "GIF Maker",
+      "desc": "Turn a set of images into an animated GIF.",
+      "category": "image"
+    },
+    {
+      "slug": "image-to-base64",
+      "name": "Image to Base64",
+      "desc": "Encode images as data URIs, or decode Base64 back to images.",
+      "category": "image"
+    },
+    {
+      "slug": "image-splitter",
+      "name": "Image Splitter",
+      "desc": "Slice an image into a grid of tiles (Instagram carousels).",
+      "category": "image"
+    },
+    {
+      "slug": "color-picker-image",
+      "name": "Image Color Picker",
+      "desc": "Pick exact pixel colors from any image with a loupe.",
+      "category": "image"
+    },
+    {
+      "slug": "video-trimmer",
+      "name": "Video Trimmer",
+      "desc": "Trim and cut clips with a visual timeline, no re-upload.",
+      "category": "video"
+    },
+    {
+      "slug": "video-compressor",
+      "name": "Video Compressor",
+      "desc": "Compress videos with quality presets and target resolution.",
+      "category": "video"
+    },
+    {
+      "slug": "video-converter",
+      "name": "Video Converter",
+      "desc": "Convert between MP4, WEBM, MOV, MKV and AVI.",
+      "category": "video"
+    },
+    {
+      "slug": "video-to-gif",
+      "name": "Video to GIF",
+      "desc": "Turn a clip into an optimized animated GIF.",
+      "category": "video"
+    },
+    {
+      "slug": "extract-audio",
+      "name": "Extract Audio",
+      "desc": "Pull the soundtrack from a video as MP3, WAV or AAC.",
+      "category": "video"
+    },
+    {
+      "slug": "mute-video",
+      "name": "Mute Video",
+      "desc": "Remove the audio track from any video.",
+      "category": "video"
+    },
+    {
+      "slug": "video-speed",
+      "name": "Video Speed",
+      "desc": "Speed up or slow down a video from 0.25× to 4×.",
+      "category": "video"
+    },
+    {
+      "slug": "merge-videos",
+      "name": "Merge Videos",
+      "desc": "Join multiple clips into one video.",
+      "category": "video"
+    },
+    {
+      "slug": "video-upscaler",
+      "name": "Video Upscaler",
+      "desc": "Upscale video to 1080p, 1440p or 4K with Lanczos + sharpening.",
+      "category": "video"
+    },
+    {
+      "slug": "video-frames",
+      "name": "Video to Frames",
+      "desc": "Grab frames as images at any interval.",
+      "category": "video"
+    },
+    {
+      "slug": "screen-recorder",
+      "name": "Screen Recorder",
+      "desc": "Record screen + webcam bubble with mic and system audio.",
+      "category": "video"
+    },
+    {
+      "slug": "webcam-recorder",
+      "name": "Webcam Recorder",
+      "desc": "Record webcam video with mirror and countdown.",
+      "category": "video"
+    },
+    {
+      "slug": "audio-editor",
+      "name": "Audio Editor & Trimmer",
+      "desc": "Trim, fade in/out, change volume and export with a waveform.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-converter",
+      "name": "Audio Converter",
+      "desc": "Convert MP3, WAV, OGG, AAC, FLAC and M4A.",
+      "category": "audio"
+    },
+    {
+      "slug": "voice-recorder",
+      "name": "Voice Recorder",
+      "desc": "Record your voice with live waveform and export.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-transcriber",
+      "name": "Audio Transcriber",
+      "desc": "Transcribe speech with on-device Whisper AI and export SRT.",
+      "category": "audio"
+    },
+    {
+      "slug": "text-to-speech",
+      "name": "Text to Speech",
+      "desc": "Read text aloud with system voices or a private neural voice, then save it as WAV.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-merger",
+      "name": "Audio Merger",
+      "desc": "Join multiple audio files into one track.",
+      "category": "audio"
+    },
+    {
+      "slug": "json-formatter",
+      "name": "JSON Formatter",
+      "desc": "Prettify, validate, minify and explore JSON as a tree.",
+      "category": "dev"
+    },
+    {
+      "slug": "jwt-decoder",
+      "name": "JWT Decoder",
+      "desc": "Decode JWT headers/payloads and check expiry locally.",
+      "category": "dev"
+    },
+    {
+      "slug": "hash-generator",
+      "name": "Hash Generator",
+      "desc": "MD5, SHA-1, SHA-256, SHA-512 for text and files.",
+      "category": "dev"
+    },
+    {
+      "slug": "uuid-generator",
+      "name": "UUID Generator",
+      "desc": "Generate v4 and v7 UUIDs in bulk.",
+      "category": "dev"
+    },
+    {
+      "slug": "password-generator",
+      "name": "Password Generator",
+      "desc": "Strong random passwords and passphrases with strength meter.",
+      "category": "dev"
+    },
+    {
+      "slug": "qr-generator",
+      "name": "QR Code Generator",
+      "desc": "QR codes for links, Wi-Fi, vCards and text with colors and logo.",
+      "category": "dev"
+    },
+    {
+      "slug": "qr-scanner",
+      "name": "QR Code Scanner",
+      "desc": "Scan QR codes from your camera or an image.",
+      "category": "dev"
+    },
+    {
+      "slug": "barcode-generator",
+      "name": "Barcode Generator",
+      "desc": "CODE128, EAN-13, UPC, CODE39 and more as PNG/SVG.",
+      "category": "dev"
+    },
+    {
+      "slug": "regex-tester",
+      "name": "Regex Tester",
+      "desc": "Test regular expressions with live highlighting and groups.",
+      "category": "dev"
+    },
+    {
+      "slug": "regex-builder",
+      "name": "Regex Builder",
+      "desc": "Build regular expressions from plain-language blocks.",
+      "category": "dev"
+    },
+    {
+      "slug": "base64",
+      "name": "Base64 Encode/Decode",
+      "desc": "Encode or decode Base64 text and files.",
+      "category": "dev"
+    },
+    {
+      "slug": "url-encoder",
+      "name": "URL Encode/Decode",
+      "desc": "Encode/decode URLs and parse query strings.",
+      "category": "dev"
+    },
+    {
+      "slug": "curl-to-code",
+      "name": "cURL to Code",
+      "desc": "Convert cURL to JavaScript, Python, Go, Rust, PHP, Java and more.",
+      "category": "dev"
+    },
+    {
+      "slug": "timestamp-converter",
+      "name": "Timestamp Converter",
+      "desc": "Unix epoch ⇄ human dates across time zones.",
+      "category": "dev"
+    },
+    {
+      "slug": "cron-parser",
+      "name": "Cron Explainer",
+      "desc": "Explain cron expressions and preview next run times.",
+      "category": "dev"
+    },
+    {
+      "slug": "yaml-json",
+      "name": "YAML ⇄ JSON",
+      "desc": "Convert between YAML and JSON with validation.",
+      "category": "dev"
+    },
+    {
+      "slug": "sql-formatter",
+      "name": "SQL Formatter",
+      "desc": "Beautify SQL for many dialects.",
+      "category": "dev"
+    },
+    {
+      "slug": "erd-diagram",
+      "name": "ERD Studio",
+      "desc": "Design database schemas and export SQL, Prisma and Drizzle.",
+      "category": "dev"
+    },
+    {
+      "slug": "html-entities",
+      "name": "HTML Entities",
+      "desc": "Escape and unescape HTML entities.",
+      "category": "dev"
+    },
+    {
+      "slug": "number-base",
+      "name": "Number Base Converter",
+      "desc": "Binary, octal, decimal and hex conversion.",
+      "category": "dev"
+    },
+    {
+      "slug": "diff-checker",
+      "name": "Diff Checker",
+      "desc": "Compare text and code side-by-side or inline.",
+      "category": "text"
+    },
+    {
+      "slug": "word-counter",
+      "name": "Word Counter",
+      "desc": "Words, characters, sentences, reading time and keyword density.",
+      "category": "text"
+    },
+    {
+      "slug": "case-converter",
+      "name": "Case Converter",
+      "desc": "UPPER, lower, Title, camelCase, snake_case, kebab-case and more.",
+      "category": "text"
+    },
+    {
+      "slug": "lorem-ipsum",
+      "name": "Lorem Ipsum",
+      "desc": "Generate placeholder paragraphs, sentences or words.",
+      "category": "text"
+    },
+    {
+      "slug": "markdown-editor",
+      "name": "Markdown Editor",
+      "desc": "Live split-pane Markdown editor with HTML export.",
+      "category": "text"
+    },
+    {
+      "slug": "date-calculator",
+      "name": "Date Calculator",
+      "desc": "Difference between dates, add/subtract days, business days.",
+      "category": "text"
+    },
+    {
+      "slug": "unit-converter",
+      "name": "Unit Converter",
+      "desc": "Length, weight, temperature, data, speed and more.",
+      "category": "text"
+    },
+    {
+      "slug": "text-cleaner",
+      "name": "Text Cleaner",
+      "desc": "Remove duplicates, sort lines, trim spaces and strip line breaks.",
+      "category": "text"
+    },
+    {
+      "slug": "color-palette",
+      "name": "Color Palette Extractor",
+      "desc": "Extract dominant colors and export CSS/Tailwind palettes.",
+      "category": "design"
+    },
+    {
+      "slug": "color-converter",
+      "name": "Color Converter & Contrast",
+      "desc": "HEX, RGB, HSL, OKLCH conversion and WCAG contrast checks.",
+      "category": "design"
+    },
+    {
+      "slug": "gradient-generator",
+      "name": "Gradient Generator",
+      "desc": "Design linear, radial and conic gradients and copy CSS.",
+      "category": "design"
+    },
+    {
+      "slug": "css-studio",
+      "name": "CSS Studio",
+      "desc": "Box shadows, glassmorphism and neumorphism generators.",
+      "category": "design"
+    },
+    {
+      "slug": "favicon-generator",
+      "name": "Favicon Generator",
+      "desc": "Full icon packs: ICO, Apple Touch, Android, manifest and HTML.",
+      "category": "design"
+    },
+    {
+      "slug": "svg-optimizer",
+      "name": "SVG Optimizer",
+      "desc": "Minify SVGs, export JSX or PNG.",
+      "category": "design"
+    },
+    {
+      "slug": "sketch-board",
+      "name": "Sketch Whiteboard",
+      "desc": "Infinite whiteboard with shapes, arrows, text and sticky notes.",
+      "category": "design"
+    },
+    {
+      "slug": "placeholder-image",
+      "name": "Placeholder Image",
+      "desc": "Generate placeholder images in any size, color and text.",
+      "category": "design"
+    },
+    {
+      "slug": "image-captioner",
+      "name": "AI Image Captioner",
+      "desc": "Write captions and alt text for photos with an on-device AI model, in bulk.",
+      "category": "ai"
+    },
+    {
+      "slug": "object-detector",
+      "name": "AI Object Detector",
+      "desc": "Find people, cars, animals and 70 more everyday objects in a photo, with boxes and counts.",
+      "category": "ai"
+    },
+    {
+      "slug": "depth-map",
+      "name": "AI Depth Map",
+      "desc": "Turn any photo into a depth map, and add a portrait style background blur using it.",
+      "category": "ai"
+    },
+    {
+      "slug": "image-segmenter",
+      "name": "AI Image Segmenter",
+      "desc": "Split a photo into labelled regions like sky, people, road and trees, then cut any of them out.",
+      "category": "ai"
+    },
+    {
+      "slug": "image-tagger",
+      "name": "AI Image Tagger",
+      "desc": "Tag a batch of photos with your own labels using CLIP zero-shot AI, then export the tags.",
+      "category": "ai"
+    },
+    {
+      "slug": "similar-photo-finder",
+      "name": "Similar Photo Finder",
+      "desc": "Find duplicate and look-alike photos in a big batch, keep the best one and download the rest cleaned up.",
+      "category": "ai"
+    },
+    {
+      "slug": "sentiment-analyzer",
+      "name": "Sentiment Analyzer",
+      "desc": "Score reviews, comments or survey answers as positive, neutral or negative, line by line or from a CSV.",
+      "category": "ai"
+    },
+    {
+      "slug": "text-classifier",
+      "name": "Zero-shot Text Classifier",
+      "desc": "Sort messages, tickets or headlines into labels you choose, with no training, on your device.",
+      "category": "ai"
+    },
+    {
+      "slug": "entity-extractor",
+      "name": "Name & Entity Extractor",
+      "desc": "Pull people, places, organisations, dates, money, emails and phone numbers out of any text or document.",
+      "category": "ai"
+    },
+    {
+      "slug": "semantic-file-search",
+      "name": "Semantic File Search",
+      "desc": "Search many PDFs, Word files, notes and code by meaning, not just exact words, all offline.",
+      "category": "ai"
+    },
+    {
+      "slug": "metadata-scrubber",
+      "name": "Metadata Scrubber",
+      "desc": "Remove hidden data from photos, PDFs, Office files and MP3s in one batch: GPS, camera, author, company and more.",
+      "category": "privacy"
+    },
+    {
+      "slug": "steganography",
+      "name": "Steganography",
+      "desc": "Hide a secret message or small file inside an image, with an optional password, and reveal it later.",
+      "category": "privacy"
+    },
+    {
+      "slug": "checksum-verifier",
+      "name": "Checksum Verifier",
+      "desc": "Check many downloads against SHA256SUMS or MD5 lists, or make your own checksum file.",
+      "category": "privacy"
+    },
+    {
+      "slug": "zip-encrypt",
+      "name": "Password ZIP",
+      "desc": "Make an AES-256 password-protected ZIP that opens anywhere, or unlock one you have the password for.",
+      "category": "privacy"
+    },
+    {
+      "slug": "pii-redactor",
+      "name": "PII Redactor",
+      "desc": "Find and mask emails, phone numbers, card numbers, IBANs, IPs, Aadhaar, PAN and SSNs in text before you share it.",
+      "category": "privacy"
+    },
+    {
+      "slug": "hidden-character-detector",
+      "name": "Hidden Character Detector",
+      "desc": "Reveal zero width characters, direction tricks, invisible tags and look-alike letters in text, then clean them.",
+      "category": "privacy"
+    },
+    {
+      "slug": "self-decrypting-file",
+      "name": "Locked HTML File",
+      "desc": "Lock a file or note inside a single HTML page that opens in any browser with your password, no app needed.",
+      "category": "privacy"
+    },
+    {
+      "slug": "entropy-analyzer",
+      "name": "File Entropy Analyzer",
+      "desc": "Map the entropy of any file to spot encrypted, compressed or hidden regions, with a byte histogram.",
+      "category": "privacy"
+    },
+    {
+      "slug": "gpx-elevation-profile",
+      "name": "GPX Elevation Profile",
+      "desc": "See the elevation profile of a route with grade colours, climbs, total ascent and a map.",
+      "category": "geo"
+    },
+    {
+      "slug": "gpx-splits",
+      "name": "GPX Pace & Splits",
+      "desc": "Per kilometre or mile splits with pace, speed, climbing and heart rate from any GPX or TCX activity.",
+      "category": "geo"
+    },
+    {
+      "slug": "gpx-merge-split",
+      "name": "GPX Merge & Split",
+      "desc": "Join several GPX tracks into one, or split a long track at breaks, GPS jumps or into equal parts.",
+      "category": "geo"
+    },
+    {
+      "slug": "gpx-simplifier",
+      "name": "GPX Simplifier",
+      "desc": "Cut the number of points in a track while keeping its shape, so older GPS devices and apps accept it.",
+      "category": "geo"
+    },
+    {
+      "slug": "gpx-privacy-zone",
+      "name": "GPX Privacy Zones",
+      "desc": "Hide your home and the start and end of a GPS track, and remove times and heart rate before sharing it.",
+      "category": "geo"
+    },
+    {
+      "slug": "photo-location-map",
+      "name": "Photo Location Map",
+      "desc": "See where your photos were taken on a map and export the places as GeoJSON, KML, GPX or CSV.",
+      "category": "geo"
+    },
+    {
+      "slug": "route-heatmap",
+      "name": "Route Heatmap",
+      "desc": "Draw all your runs, rides or hikes on top of each other as a glowing heatmap poster.",
+      "category": "geo"
+    },
+    {
+      "slug": "geojson-measure",
+      "name": "GeoJSON Area & Length",
+      "desc": "Measure the area, perimeter and length of every shape in GeoJSON, KML or GPX, with a map and a table.",
+      "category": "geo"
+    },
+    {
+      "slug": "location-code-converter",
+      "name": "Plus Code & Geohash Converter",
+      "desc": "Convert between coordinates, plus codes, geohashes and Maidenhead locators, with a map.",
+      "category": "geo"
+    },
+    {
+      "slug": "xlsx-merger",
+      "name": "Merge Excel Files",
+      "desc": "Combine sheets from many Excel, ODS or CSV files into one workbook, or stack their rows into one table.",
+      "category": "office"
+    },
+    {
+      "slug": "xlsx-splitter",
+      "name": "Split Excel Workbook",
+      "desc": "Save each sheet as its own file, cut a long sheet every N rows, or split rows by the value in a column.",
+      "category": "office"
+    },
+    {
+      "slug": "spreadsheet-compare",
+      "name": "Compare Spreadsheets",
+      "desc": "Find every changed cell, added row and removed row between two Excel or CSV files.",
+      "category": "office"
+    },
+    {
+      "slug": "pivot-table",
+      "name": "Pivot Table",
+      "desc": "Summarise a spreadsheet by grouping rows and summing, counting or averaging values, like an Excel pivot table.",
+      "category": "office"
+    },
+    {
+      "slug": "docx-find-replace",
+      "name": "Word Find & Replace",
+      "desc": "Replace words in many DOCX files at once, across the body, headers, footers and footnotes, keeping formatting.",
+      "category": "office"
+    },
+    {
+      "slug": "docx-cleaner",
+      "name": "Word Document Cleaner",
+      "desc": "Accept or reject all tracked changes, delete comments and hidden text, and make a clean final DOCX.",
+      "category": "office"
+    },
+    {
+      "slug": "office-media-extractor",
+      "name": "Office Media Extractor",
+      "desc": "Get every image, video and sound from Word, PowerPoint, Excel and OpenDocument files at full quality.",
+      "category": "office"
+    },
+    {
+      "slug": "ics-viewer",
+      "name": "Calendar File Viewer (ICS)",
+      "desc": "Open ICS calendar files and invites as an agenda, search them, and export to CSV, JSON or Markdown.",
+      "category": "office"
+    },
+    {
+      "slug": "vcard-converter",
+      "name": "Contacts Converter (VCF & CSV)",
+      "desc": "Turn phone contacts (VCF) into a spreadsheet, or a spreadsheet into contacts, and merge duplicates.",
+      "category": "office"
+    },
+    {
+      "slug": "latex-equation",
+      "name": "LaTeX Equation Renderer",
+      "desc": "Type LaTeX and get a crisp equation as PNG, SVG or JPG, or copy it as MathML for Word.",
+      "category": "science"
+    },
+    {
+      "slug": "function-plotter",
+      "name": "Function Plotter",
+      "desc": "Graph several functions of x with zoom, pan, zeros and derivatives, then export PNG or SVG.",
+      "category": "science"
+    },
+    {
+      "slug": "periodic-table",
+      "name": "Periodic Table",
+      "desc": "Interactive periodic table with masses, categories, electron configurations and shell diagrams.",
+      "category": "science"
+    },
+    {
+      "slug": "molar-mass-calculator",
+      "name": "Molar Mass Calculator",
+      "desc": "Work out the molar mass and mass percentages of any chemical formula, and convert grams to moles.",
+      "category": "science"
+    },
+    {
+      "slug": "chemical-equation-balancer",
+      "name": "Chemical Equation Balancer",
+      "desc": "Balance chemical equations, including ionic and redox ones, with exact whole number coefficients.",
+      "category": "science"
+    },
+    {
+      "slug": "matrix-calculator",
+      "name": "Matrix Calculator",
+      "desc": "Determinant, inverse, row reduction, rank, eigenvalues, products and solving A x = B, with exact fractions.",
+      "category": "science"
+    },
+    {
+      "slug": "truth-table-generator",
+      "name": "Truth Table Generator",
+      "desc": "Make the truth table of any logic expression and get its simplest form, minterms and maxterms.",
+      "category": "science"
+    },
+    {
+      "slug": "prime-factorizer",
+      "name": "Prime Factorizer",
+      "desc": "Factor big whole numbers into primes, list divisors, check primality, and find GCD and LCM.",
+      "category": "science"
+    },
+    {
+      "slug": "audiogram-maker",
+      "name": "Audiogram Maker",
+      "desc": "Turn a podcast or voice clip into a shareable video with a moving waveform, cover art and a title.",
+      "category": "creator"
+    },
+    {
+      "slug": "video-reframe",
+      "name": "Video Reframe (9:16, 1:1, 4:5)",
+      "desc": "Turn a landscape video into a vertical short, a square or a 4:5 post with a blurred or solid background.",
+      "category": "creator"
+    },
+    {
+      "slug": "carousel-maker",
+      "name": "Carousel Maker",
+      "desc": "Make swipeable text carousels for LinkedIn and Instagram, and export them as PDF or PNG slides.",
+      "category": "creator"
+    },
+    {
+      "slug": "post-length-checker",
+      "name": "Post Length Checker",
+      "desc": "Check your post against the limits of X, Threads, Bluesky, LinkedIn, Instagram, YouTube and more, and split long posts into threads.",
+      "category": "creator"
+    },
+    {
+      "slug": "link-in-bio-builder",
+      "name": "Link in Bio Page Builder",
+      "desc": "Build a simple link in bio page with your photo and links, and download it as one HTML file you host anywhere.",
+      "category": "creator"
+    },
+    {
+      "slug": "word-cloud",
+      "name": "Word Cloud Generator",
+      "desc": "Make a word cloud from any text in cloud, circle or banner shapes, and export PNG or SVG.",
+      "category": "creator"
+    },
+    {
+      "slug": "chapter-maker",
+      "name": "Video Chapter Maker",
+      "desc": "Write YouTube chapters, check them against the rules, and export WebVTT, FFmpeg or podcast chapter files.",
+      "category": "creator"
+    },
+    {
+      "slug": "secret-link",
+      "name": "Secret Note Link",
+      "desc": "Turn a password or private message into an encrypted link that only opens in the browser, with an optional password and expiry.",
+      "category": "privacy"
+    },
+    {
+      "slug": "media-metadata-remover",
+      "name": "Media Metadata Remover",
+      "desc": "Strip GPS location, phone model, dates and every other tag from videos and audio without re-encoding.",
+      "category": "privacy"
+    },
+    {
+      "slug": "url-tracking-cleaner",
+      "name": "Link Tracking Cleaner",
+      "desc": "Remove utm, fbclid, gclid, si and 90 more trackers from links, and unwrap Google, Facebook and Outlook redirect links.",
+      "category": "privacy"
+    },
+    {
+      "slug": "leak-checker",
+      "name": "Document Leak Checker",
+      "desc": "See names, GPS, comments, tracked changes, hidden sheets, emails and keys inside files before you share them.",
+      "category": "privacy"
+    },
+    {
+      "slug": "csv-anonymizer",
+      "name": "CSV Anonymizer",
+      "desc": "Replace names, emails, phones and IDs with consistent fakes or hashes, shift dates and group ages, so data is safe to share.",
+      "category": "privacy"
+    },
+    {
+      "slug": "voice-anonymizer",
+      "name": "Voice Anonymizer",
+      "desc": "Change the pitch and tone of a voice in audio or video so the speaker is harder to recognise.",
+      "category": "privacy"
+    },
+    {
+      "slug": "email-header-analyzer",
+      "name": "Email Header Analyzer",
+      "desc": "Paste email headers to see SPF, DKIM and DMARC results, every server hop and delay, and phishing warning signs.",
+      "category": "privacy"
+    },
+    {
+      "slug": "distance-bearing-calculator",
+      "name": "Distance & Bearing Calculator",
+      "desc": "Great circle distance, start and end bearing and midpoint between places, a destination from a bearing, or a route total.",
+      "category": "geo"
+    },
+    {
+      "slug": "geotag-photos",
+      "name": "Geotag Photos from GPX",
+      "desc": "Add GPS location to JPG photos by matching their capture time to a GPX track from your watch or phone.",
+      "category": "geo"
+    },
+    {
+      "slug": "csv-to-map",
+      "name": "CSV to Map",
+      "desc": "Plot rows with latitude and longitude on a map, colour them by a column, and export KML, GPX or GeoJSON.",
+      "category": "geo"
+    },
+    {
+      "slug": "gpx-editor",
+      "name": "GPX Editor",
+      "desc": "Trim the start and end of a track, reverse it, cut out stops, shift times or give a planned route timestamps.",
+      "category": "geo"
+    },
+    {
+      "slug": "gpx-compare",
+      "name": "Compare GPX Tracks",
+      "desc": "Lay two tracks over each other and compare distance, time, pace and climb, how closely they match and who was ahead at each km.",
+      "category": "geo"
+    },
+    {
+      "slug": "geofence-checker",
+      "name": "Geofence Checker",
+      "desc": "Find which points in a CSV fall inside zones from GeoJSON or KML polygons, or within a distance of a place.",
+      "category": "geo"
+    },
+    {
+      "slug": "sheet-to-csv-json",
+      "name": "Excel to CSV & JSON",
+      "desc": "Convert every sheet of many Excel or ODS workbooks to CSV, TSV, JSON or NDJSON in one go.",
+      "category": "office"
+    },
+    {
+      "slug": "csv-to-excel",
+      "name": "CSV to Excel",
+      "desc": "Make a proper XLSX or ODS from CSV files with numbers as numbers, a frozen bold header, filters and fitted columns.",
+      "category": "office"
+    },
+    {
+      "slug": "remove-duplicate-rows",
+      "name": "Remove Duplicate Rows",
+      "desc": "Delete repeated rows from Excel or CSV, matching on all columns or the ones you pick, ignoring case and spaces.",
+      "category": "office"
+    },
+    {
+      "slug": "sort-filter-rows",
+      "name": "Sort & Filter Rows",
+      "desc": "Sort a spreadsheet by several columns and keep only rows that match your rules, then save a new file.",
+      "category": "office"
+    },
+    {
+      "slug": "csv-splitter",
+      "name": "Large CSV Splitter",
+      "desc": "Split huge CSV files by rows, file size, equal parts or column value, reading in pieces so even 1 GB files work.",
+      "category": "office"
+    },
+    {
+      "slug": "docx-merger",
+      "name": "Merge Word Documents",
+      "desc": "Combine DOCX files into one, keeping text, tables, images and links, with page breaks between them.",
+      "category": "office"
+    },
+    {
+      "slug": "pptx-to-images",
+      "name": "PowerPoint to Images",
+      "desc": "Save every PowerPoint slide as a PNG, JPG or WEBP image at the size you choose.",
+      "category": "office"
+    },
+    {
+      "slug": "sheet-cleaner",
+      "name": "Spreadsheet Cleaner",
+      "desc": "Trim spaces, remove hidden characters and blank rows or columns, fix number text, change case, fill down and transpose.",
+      "category": "office"
+    },
+    {
+      "slug": "sheet-join",
+      "name": "Spreadsheet Lookup & Join",
+      "desc": "Bring columns from one sheet into another by a shared key, like VLOOKUP, or find rows missing from the other file.",
+      "category": "office"
+    },
+    {
+      "slug": "column-splitter",
+      "name": "Split & Combine Columns",
+      "desc": "Split full names, addresses or codes into several columns, or join columns into one with any separator.",
+      "category": "office"
+    },
+    {
+      "slug": "significant-figures",
+      "name": "Significant Figures Calculator",
+      "desc": "Count significant figures, round to any number of them, and do sums with the right number of sig figs in the answer.",
+      "category": "science"
+    },
+    {
+      "slug": "scientific-notation",
+      "name": "Scientific Notation Converter",
+      "desc": "Convert any number to scientific, E, engineering and standard form, with SI prefixes and LaTeX.",
+      "category": "science"
+    },
+    {
+      "slug": "physics-formula-solver",
+      "name": "Physics Formula Solver",
+      "desc": "Solve common physics and chemistry formulas for any unknown: motion, forces, energy, circuits, waves and gases.",
+      "category": "science"
+    },
+    {
+      "slug": "ph-calculator",
+      "name": "pH Calculator",
+      "desc": "Find pH, pOH and concentrations for strong and weak acids and bases, and buffers with the Henderson-Hasselbalch equation.",
+      "category": "science"
+    },
+    {
+      "slug": "solution-calculator",
+      "name": "Molarity & Dilution Calculator",
+      "desc": "Work out molarity, grams to weigh and volume, dilutions with C1V1 = C2V2, and percent solutions.",
+      "category": "science"
+    },
+    {
+      "slug": "half-life-calculator",
+      "name": "Half-life Calculator",
+      "desc": "Solve radioactive decay or drug half-life for amount left, time or half-life, with a decay curve and isotope presets.",
+      "category": "science"
+    },
+    {
+      "slug": "csv-grapher",
+      "name": "Lab Data Grapher",
+      "desc": "Plot CSV or Excel data as scatter, line or bar charts with trend lines, equations and R², then export PNG or SVG.",
+      "category": "science"
+    },
+    {
+      "slug": "caption-styler",
+      "name": "Caption Styler",
+      "desc": "Turn SRT captions into bold short-form captions with word highlight, then burn them into your video or export ASS.",
+      "category": "creator"
+    },
+    {
+      "slug": "hashtag-generator",
+      "name": "AI Hashtag Generator",
+      "desc": "Suggest specific and broad hashtags from your caption with on-device AI, sized to each platform's limits.",
+      "category": "creator"
+    },
+    {
+      "slug": "quote-card-maker",
+      "name": "Quote Card Maker",
+      "desc": "Make quote images for posts and stories with themes, fonts and an optional photo background.",
+      "category": "creator"
+    },
+    {
+      "slug": "safe-zone-checker",
+      "name": "Safe Zone Checker",
+      "desc": "See where Reels, TikTok, Shorts and Stories cover your video with buttons and captions before you post.",
+      "category": "creator"
+    },
+    {
+      "slug": "youtube-preview",
+      "name": "YouTube Title & Thumbnail Preview",
+      "desc": "See your thumbnail and title in the home feed, search, sidebar and on a phone, compare up to three versions and check where titles get cut.",
+      "category": "creator"
+    },
+    {
+      "slug": "giveaway-picker",
+      "name": "Giveaway Winner Picker",
+      "desc": "Pick fair random winners from pasted comments, with one entry per person, required words or tags, and backups.",
+      "category": "creator"
+    },
+    {
+      "slug": "content-calendar",
+      "name": "Content Calendar Planner",
+      "desc": "Plan posts across platforms on a month view with status, then export to your calendar with reminders or CSV.",
+      "category": "creator"
+    },
+    {
+      "slug": "flashcard-maker",
+      "name": "Flashcard Maker",
+      "desc": "Make flashcards from a list, study them with spaced repetition, and export to Anki, CSV or printable cards.",
+      "category": "study"
+    },
+    {
+      "slug": "notes-to-flashcards",
+      "name": "AI Notes to Flashcards",
+      "desc": "Turn lecture notes or a chapter into fill-in-the-blank flashcards with on-device AI.",
+      "category": "study"
+    },
+    {
+      "slug": "quiz-maker",
+      "name": "Quiz Maker",
+      "desc": "Write a quiz in plain text, try it, and export a self-marking HTML quiz or a printable PDF with answer key.",
+      "category": "study"
+    },
+    {
+      "slug": "math-worksheet",
+      "name": "Math Worksheet Generator",
+      "desc": "Make printable addition, subtraction, times table and division worksheets with an answer key.",
+      "category": "study"
+    },
+    {
+      "slug": "word-search-maker",
+      "name": "Word Search Maker",
+      "desc": "Make a printable word search from your own words, with diagonal and backwards options and an answer page.",
+      "category": "study"
+    },
+    {
+      "slug": "crossword-maker",
+      "name": "Crossword Maker",
+      "desc": "Build a crossword from words and clues, numbered automatically, and print it with an answer page.",
+      "category": "study"
+    },
+    {
+      "slug": "citation-generator",
+      "name": "Citation Generator",
+      "desc": "Make references in APA, MLA, Chicago, Harvard, IEEE and Vancouver for articles, books, chapters and web pages.",
+      "category": "study"
+    },
+    {
+      "slug": "bibliography-converter",
+      "name": "BibTeX & RIS Converter",
+      "desc": "Convert references between BibTeX, RIS and CSL JSON, or turn them into a formatted APA, MLA or IEEE list.",
+      "category": "study"
+    },
+    {
+      "slug": "gpa-calculator",
+      "name": "GPA Calculator",
+      "desc": "Work out term and cumulative GPA on US 4.0, India 10 point, UK and percentage scales.",
+      "category": "study"
+    },
+    {
+      "slug": "grade-calculator",
+      "name": "Grade & Final Exam Calculator",
+      "desc": "Find the score you need on the final for a target grade, or your weighted grade so far.",
+      "category": "study"
+    },
+    {
+      "slug": "typing-test",
+      "name": "Typing Speed Test",
+      "desc": "Test your typing speed and accuracy in words per minute, with our texts or your own.",
+      "category": "study"
+    },
+    {
+      "slug": "cornell-notes",
+      "name": "Cornell Notes Template",
+      "desc": "Make Cornell note pages with cues, notes and summary areas, filled in or blank, as a printable PDF.",
+      "category": "study"
+    },
+    {
+      "slug": "robots-txt-generator",
+      "name": "robots.txt Generator & Tester",
+      "desc": "Build a robots.txt with rule groups and sitemaps, block AI crawlers in one tick, and test which URLs are allowed.",
+      "category": "web"
+    },
+    {
+      "slug": "sitemap-generator",
+      "name": "XML Sitemap Generator",
+      "desc": "Make sitemap.xml from a list of URLs or your HTML files, with dates and priorities, split at 50,000 URLs.",
+      "category": "web"
+    },
+    {
+      "slug": "sitemap-checker",
+      "name": "Sitemap Checker",
+      "desc": "Check a sitemap for broken dates, wrong priorities, duplicates and mixed hosts, and find pages missing from it.",
+      "category": "web"
+    },
+    {
+      "slug": "redirect-generator",
+      "name": "Redirect Rules Generator",
+      "desc": "Turn a list of old and new URLs into redirect rules for Apache, Nginx, Netlify, Vercel, Cloudflare, IIS or Caddy.",
+      "category": "web"
+    },
+    {
+      "slug": "hreflang-generator",
+      "name": "Hreflang Tag Generator",
+      "desc": "Make hreflang tags for language and country versions of a page as HTML, sitemap entries or an HTTP header.",
+      "category": "web"
+    },
+    {
+      "slug": "security-headers-generator",
+      "name": "Security Headers Generator",
+      "desc": "Build a Content Security Policy, HSTS and other security headers, graded, for Nginx, Apache, Netlify, Vercel and more.",
+      "category": "web"
+    },
+    {
+      "slug": "utm-builder",
+      "name": "UTM Link Builder",
+      "desc": "Build campaign links with UTM tags one at a time or in bulk, make a QR code, or read the tags in a link.",
+      "category": "web"
+    },
+    {
+      "slug": "schema-generator",
+      "name": "Schema Markup Generator",
+      "desc": "Make JSON-LD structured data for FAQ, Article, Product, Local Business, Event, Recipe, How-to and more.",
+      "category": "web"
+    },
+    {
+      "slug": "llms-txt-generator",
+      "name": "llms.txt Generator",
+      "desc": "Write an llms.txt file that gives AI assistants a clean map of your site, docs and key pages.",
+      "category": "web"
+    },
+    {
+      "slug": "seo-audit",
+      "name": "On-page SEO Checker",
+      "desc": "Check page HTML for title, description, headings, alt text, canonical, Open Graph, structured data and keyword use.",
+      "category": "web"
+    },
+    {
+      "slug": "meta-description-writer",
+      "name": "AI Meta Description Writer",
+      "desc": "Write meta descriptions from your page text with on-device AI, fitted to 155 characters with a search preview.",
+      "category": "web"
+    },
+    {
+      "slug": "link-extractor",
+      "name": "Link Extractor",
+      "desc": "Pull every link from HTML with its anchor text, split internal and external, and spot nofollow and empty links.",
+      "category": "web"
+    },
+    {
+      "slug": "security-txt-generator",
+      "name": "security.txt Generator",
+      "desc": "Make a security.txt file (RFC 9116) so researchers know how to report problems with your site.",
+      "category": "web"
+    },
+    {
+      "slug": "ics-creator",
+      "name": "Calendar Event Maker (ICS)",
+      "desc": "Make an .ics invite with reminders and repeats, plus Add to Google and Outlook calendar links.",
+      "category": "time"
+    },
+    {
+      "slug": "ics-merger",
+      "name": "Merge Calendar Files",
+      "desc": "Combine ICS calendars into one, remove duplicates and keep only a date range or events with a word.",
+      "category": "time"
+    },
+    {
+      "slug": "csv-to-ics",
+      "name": "Spreadsheet to Calendar",
+      "desc": "Turn a CSV or Excel schedule into an ICS file you can import into Google, Apple or Outlook calendar.",
+      "category": "time"
+    },
+    {
+      "slug": "recurring-dates",
+      "name": "Recurring Dates & RRULE",
+      "desc": "Build or explain a repeat rule like \"last Friday of every month\" and list every date it falls on.",
+      "category": "time"
+    },
+    {
+      "slug": "age-calculator",
+      "name": "Age Calculator",
+      "desc": "Exact age in years, months and days, totals in weeks and days, next birthday, star sign and day milestones.",
+      "category": "time"
+    },
+    {
+      "slug": "week-number",
+      "name": "Week Number Calculator",
+      "desc": "Find the ISO week number of any date, the dates of any week, and a full list of weeks for a year.",
+      "category": "time"
+    },
+    {
+      "slug": "sunrise-sunset",
+      "name": "Sunrise & Sunset Times",
+      "desc": "Sunrise, sunset, day length, first and last light and golden hour for any place and date, with a year chart.",
+      "category": "time"
+    },
+    {
+      "slug": "timesheet-calculator",
+      "name": "Timesheet Calculator",
+      "desc": "Add up work hours from start and end times with breaks and overnight shifts, overtime and pay.",
+      "category": "time"
+    },
+    {
+      "slug": "shift-rota-planner",
+      "name": "Shift Rota Planner",
+      "desc": "Build a repeating shift pattern for a team, see cover each day, and give everyone their own calendar file.",
+      "category": "time"
+    },
+    {
+      "slug": "printable-calendar",
+      "name": "Printable Calendar Maker",
+      "desc": "Make a year or month-per-page calendar PDF with your holidays marked, week numbers and Monday or Sunday starts.",
+      "category": "time"
+    },
+    {
+      "slug": "printable-planner",
+      "name": "Printable Planner",
+      "desc": "Make weekly or daily planner pages and monthly habit trackers as a ready-to-print PDF.",
+      "category": "time"
+    },
+    {
+      "slug": "duration-calculator",
+      "name": "Time Duration Calculator",
+      "desc": "Add and subtract durations like 1:20:00 and 45m, convert to decimal hours, and find the time between two clock times.",
+      "category": "time"
+    },
+    {
+      "slug": "resize-pdf-pages",
+      "name": "Change PDF Page Size",
+      "desc": "Scale or fit pages to A4, Letter, A5 or a custom size, with margins. Text stays sharp.",
+      "category": "pdf"
+    },
+    {
+      "slug": "split-page-halves",
+      "name": "Split Pages in Half",
+      "desc": "Cut two-page spreads and two-up scans into single pages, left and right or top and bottom.",
+      "category": "pdf"
+    },
+    {
+      "slug": "flip-pdf",
+      "name": "Flip / Mirror PDF",
+      "desc": "Mirror PDF pages left to right or top to bottom for transfers, back-lit prints and glass scans.",
+      "category": "pdf"
+    },
+    {
+      "slug": "overlay-pdf",
+      "name": "Overlay PDF",
+      "desc": "Lay one PDF over or under another: letterheads, stationery, form backgrounds and stamps.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-poster",
+      "name": "Print Poster (Tile PDF)",
+      "desc": "Enlarge one page across several sheets with overlap, cut marks and sheet labels.",
+      "category": "pdf"
+    },
+    {
+      "slug": "alternate-mix-pdf",
+      "name": "Alternate & Mix PDFs",
+      "desc": "Interleave front and back scans into one double-sided PDF, or mix pages from several files.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-bookmarks",
+      "name": "Edit Bookmarks / Outline",
+      "desc": "Add, edit, reorder and nest PDF bookmarks, or build them from the headings in the text.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-link-editor",
+      "name": "Edit PDF Links",
+      "desc": "Add, move and remove web and page links, or turn every web address in the text into a link.",
+      "category": "pdf"
+    },
+    {
+      "slug": "create-pdf-form",
+      "name": "Create Fillable PDF Form",
+      "desc": "Add text fields, checkboxes, radio buttons, dropdowns, lists and signature fields to any PDF.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-attachments",
+      "name": "PDF Attachments",
+      "desc": "List, extract, add and remove files embedded inside a PDF.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-viewer-preferences",
+      "name": "PDF Viewer Preferences",
+      "desc": "Set the opening page, zoom, page layout, side panel, full screen and toolbar options.",
+      "category": "pdf"
+    },
+    {
+      "slug": "remove-annotations",
+      "name": "Remove Annotations",
+      "desc": "Strip comments, highlights, drawings, stamps, links or form fields, by type and page.",
+      "category": "pdf"
+    },
+    {
+      "slug": "sanitize-pdf",
+      "name": "Sanitize PDF",
+      "desc": "Remove JavaScript, embedded files, links, metadata, comments and hidden layers before sharing.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-inspector",
+      "name": "PDF Inspector",
+      "desc": "See page sizes, fonts and whether they are embedded, images, scripts, version, encryption and word counts.",
+      "category": "pdf"
+    },
+    {
+      "slug": "rasterize-pdf",
+      "name": "Rasterize PDF",
+      "desc": "Turn every page into an image-only PDF at the resolution you choose.",
+      "category": "pdf"
+    },
+    {
+      "slug": "remove-blank-pages",
+      "name": "Remove Blank Pages",
+      "desc": "Find and delete blank or nearly blank scanned pages automatically, with a manual override.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-adjust-colors",
+      "name": "Adjust PDF Colors",
+      "desc": "Dark mode, invert, grayscale, sepia, black and white, contrast and color replacement for PDFs.",
+      "category": "pdf"
+    },
+    {
+      "slug": "extract-pdf-images",
+      "name": "Extract PDF Images",
+      "desc": "Pull embedded images out of a PDF at original quality and download them as a ZIP.",
+      "category": "pdf"
+    },
+    {
+      "slug": "search-pdfs",
+      "name": "Search in PDFs",
+      "desc": "Full-text search across many PDFs at once, with context and the match highlighted on the page.",
+      "category": "pdf"
+    },
+    {
+      "slug": "linearize-pdf",
+      "name": "Web-Optimize PDF",
+      "desc": "Linearize a PDF for fast web view and pack it with compressed object streams.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-to-pdfa",
+      "name": "PDF to PDF/A",
+      "desc": "Convert to archival PDF/A-1b, 2b or 3b: color profile, XMP metadata, no scripts, with a strict image mode.",
+      "category": "pdf"
+    },
+    {
+      "slug": "validate-pdfa",
+      "name": "Check PDF/A",
+      "desc": "Quick PDF/A report: identification, fonts, color profile, encryption, scripts, transparency and metadata.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-accessibility-check",
+      "name": "PDF Accessibility Checker",
+      "desc": "Check tags, alt text, language, title, headings, table headers, tab order and real text.",
+      "category": "pdf"
+    },
+    {
+      "slug": "sign-pdf-certificate",
+      "name": "Digital Signature (Certificate)",
+      "desc": "Sign a PDF with your .p12 or .pfx certificate, visibly or invisibly, without uploading it.",
+      "category": "pdf"
+    },
+    {
+      "slug": "verify-pdf-signature",
+      "name": "Verify PDF Signatures",
+      "desc": "Check digital signatures: was the file changed, who signed it, certificate chain and timestamps.",
+      "category": "pdf"
+    },
+    {
+      "slug": "scan-to-pdf",
+      "name": "Scan to PDF",
+      "desc": "Turn phone photos or your camera into a clean multi-page PDF: edge detection, straightening, black and white.",
+      "category": "pdf"
+    },
+    {
+      "slug": "cover-letter-builder",
+      "name": "Cover Letter Builder",
+      "desc": "Write a cover letter from a template, pick a design, and bundle it with your resume and certificates into one PDF.",
+      "category": "pdf"
+    },
+    {
+      "slug": "e-invoice-generator",
+      "name": "E-Invoice Generator",
+      "desc": "Create EN 16931 e-invoices: Factur-X / ZUGFeRD PDF with embedded XML, or XRechnung in CII or UBL.",
+      "category": "pdf"
+    },
+    {
+      "slug": "e-invoice-viewer",
+      "name": "E-Invoice Viewer & Validator",
+      "desc": "Read XRechnung, UBL, CII and Factur-X / ZUGFeRD invoices in plain language and check their totals and rules.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-embed-code",
+      "name": "PDF Embed Code",
+      "desc": "Generate HTML to embed a PDF on your website: a PDF.js viewer that works on phones, or iframe and object code.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-to-markdown",
+      "name": "PDF to Markdown",
+      "desc": "Turn PDF text into clean Markdown with headings, lists, bold and italic text, and tables.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-html",
+      "name": "PDF to HTML",
+      "desc": "Convert a PDF into a clean responsive web page, or an exact-looking page with selectable text.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-epub",
+      "name": "PDF to EPUB",
+      "desc": "Make a reflowable EPUB e-book from a PDF, with chapters, a contents list and a cover.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-rtf",
+      "name": "PDF to RTF",
+      "desc": "Convert PDF text into an RTF document with paragraphs, headings, lists, tables and images kept.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-odf",
+      "name": "PDF to ODT / ODS / ODP",
+      "desc": "Convert a PDF to OpenDocument text, spreadsheet or presentation for LibreOffice and friends.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-tiff",
+      "name": "PDF to TIFF",
+      "desc": "Export PDF pages as a multi-page TIFF in color, grayscale or black and white, with LZW or ZIP compression.",
+      "category": "convert"
+    },
+    {
+      "slug": "svg-to-pdf",
+      "name": "SVG to PDF",
+      "desc": "Convert SVG graphics to a vector PDF, one page per file, at their own size or on A4 or Letter.",
+      "category": "convert"
+    },
+    {
+      "slug": "zip-to-pdf",
+      "name": "ZIP to PDF",
+      "desc": "Turn every image, PDF and text file inside a ZIP into one PDF, in the order you choose.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-to-svg",
+      "name": "PDF to SVG",
+      "desc": "Turn PDF pages into SVG files with sharp vector shapes, real text and the original fonts, ready to edit.",
+      "category": "convert"
+    },
+    {
+      "slug": "powerpoint-to-pdf",
+      "name": "PowerPoint to PDF",
+      "desc": "Convert PPTX slides to PDF in your browser, as slides, slides with speaker notes, or handouts.",
+      "category": "convert"
+    },
+    {
+      "slug": "xps-to-pdf",
+      "name": "XPS to PDF",
+      "desc": "Convert XPS and OXPS documents to PDF, PNG or SVG, with searchable text, right in your browser.",
+      "category": "convert"
+    },
+    {
+      "slug": "readability-score",
+      "name": "Readability Checker",
+      "desc": "Score how easy your writing is to read: Flesch, grade levels, hard sentences and a bionic reading view.",
+      "category": "text"
+    },
+    {
+      "slug": "keyword-extractor",
+      "name": "Keyword & Phrase Extractor",
+      "desc": "Pull out key phrases, word frequency and repeated 2 and 3 word phrases from any text, with CSV export.",
+      "category": "text"
+    },
+    {
+      "slug": "text-similarity",
+      "name": "Text Similarity & Fuzzy Match",
+      "desc": "Compare two texts with Levenshtein, Jaro-Winkler, cosine and more, or fuzzy match two lists of names.",
+      "category": "text"
+    },
+    {
+      "slug": "statistics-calculator",
+      "name": "Statistics Calculator",
+      "desc": "Mean, median, mode, standard deviation, quartiles, outliers, a histogram and linear regression from numbers or a CSV column.",
+      "category": "text"
+    },
+    {
+      "slug": "ascii-table-generator",
+      "name": "ASCII / Box Table Generator",
+      "desc": "Turn CSV, TSV or Markdown into neat ASCII, Unicode box, Markdown or reStructuredText tables.",
+      "category": "text"
+    },
+    {
+      "slug": "numbers-to-words",
+      "name": "Number to Words",
+      "desc": "Write numbers in words, with lakh and crore, ordinals, years, currency and cheque wording, and turn words back into numbers.",
+      "category": "text"
+    },
+    {
+      "slug": "unicode-inspector",
+      "name": "Unicode Inspector & Invisible Character Finder",
+      "desc": "See every code point, find zero-width and look-alike characters, and normalize to NFC, NFD, NFKC or NFKD.",
+      "category": "text"
+    },
+    {
+      "slug": "text-encoding-converter",
+      "name": "Text Encoding Detector & Converter",
+      "desc": "Detect the encoding of old text and subtitle files (Windows-1252, Shift_JIS, GBK and more) and convert them to UTF-8.",
+      "category": "text"
+    },
+    {
+      "slug": "hash-identifier",
+      "name": "Hash & ID Analyzer",
+      "desc": "Guess the hash type (MD5, SHA, bcrypt, NTLM and more) and decode the time inside UUIDs, ULIDs, ObjectIds and Snowflake IDs.",
+      "category": "dev"
+    },
+    {
+      "slug": "dummy-file-generator",
+      "name": "Dummy File Generator",
+      "desc": "Make test files of an exact size: random or zero bytes, text, CSV, JSON, and valid PDF, PNG, WAV and ZIP files.",
+      "category": "dev"
+    },
+    {
+      "slug": "secret-scanner",
+      "name": "Secret Scanner",
+      "desc": "Scan files, a folder or a ZIP for API keys, tokens, passwords and private keys before you share or commit.",
+      "category": "dev"
+    },
+    {
+      "slug": "file-carver",
+      "name": "Embedded File Extractor",
+      "desc": "Find and pull out pictures, PDFs, archives and audio hidden inside any file, like a lighter binwalk.",
+      "category": "dev"
+    },
+    {
+      "slug": "shamir-secret",
+      "name": "Shamir Secret Sharing",
+      "desc": "Split a password or seed phrase into shares so any 3 of 5 (or any k of n) can rebuild it, with QR codes.",
+      "category": "dev"
+    },
+    {
+      "slug": "dns-lookup",
+      "name": "DNS Lookup",
+      "desc": "Look up A, AAAA, MX, TXT, NS, CAA, SOA and more over DNS-over-HTTPS, or reverse an IP address.",
+      "category": "dev"
+    },
+    {
+      "slug": "json-repair",
+      "name": "JSON Repair & JSON5",
+      "desc": "Fix broken JSON (missing quotes, trailing commas, comments, cut-off data) and convert JSON5 or JSONC to JSON.",
+      "category": "dev"
+    },
+    {
+      "slug": "password-strength",
+      "name": "Password Strength Checker",
+      "desc": "See how fast a password could be guessed, which patterns give it away, and how to make it stronger, fully offline.",
+      "category": "dev"
+    },
+    {
+      "slug": "gitignore-license-generator",
+      "name": ".gitignore & LICENSE Generator",
+      "desc": "Build a .gitignore from 25 stacks and editors, and write a LICENSE file with your name and year.",
+      "category": "dev"
+    },
+    {
+      "slug": "har-viewer",
+      "name": "HAR File Viewer",
+      "desc": "Open browser network captures: waterfall, filters, headers, bodies, copy as cURL, and save a copy with secrets removed.",
+      "category": "dev"
+    },
+    {
+      "slug": "input-device-test",
+      "name": "Keyboard, Mouse, Gamepad & Touch Test",
+      "desc": "Check every key and key rollover, mouse buttons, double click and polling rate, controller sticks and multitouch.",
+      "category": "dev"
+    },
+    {
+      "slug": "sql-ddl-generator",
+      "name": "SQL Table Generator",
+      "desc": "Create CREATE TABLE and INSERT statements for PostgreSQL, MySQL, SQLite or SQL Server from a CSV or JSON file.",
+      "category": "data"
+    },
+    {
+      "slug": "roman-numerals",
+      "name": "Roman Numeral Converter",
+      "desc": "Turn numbers into Roman numerals and back, many lines at once.",
+      "category": "text"
+    },
+    {
+      "slug": "morse-code",
+      "name": "Morse Code Translator",
+      "desc": "Translate text to Morse code and decode dots and dashes back to text.",
+      "category": "text"
+    },
+    {
+      "slug": "duplicate-line-remover",
+      "name": "Duplicate Line Remover",
+      "desc": "Remove repeated lines, keep only repeats, ignore case and spaces.",
+      "category": "text"
+    },
+    {
+      "slug": "line-sorter",
+      "name": "Line Sorter",
+      "desc": "Sort lines A to Z, naturally, by length or number, reverse or shuffle them.",
+      "category": "text"
+    },
+    {
+      "slug": "text-wrapper",
+      "name": "Text Wrapper",
+      "desc": "Break long text into lines of a set width without splitting words.",
+      "category": "text"
+    },
+    {
+      "slug": "contrast-checker",
+      "name": "Colour Contrast Checker",
+      "desc": "Check the WCAG contrast ratio of two colours for AA and AAA text.",
+      "category": "design"
+    },
+    {
+      "slug": "pig-latin",
+      "name": "Pig Latin Translator",
+      "desc": "Translate English text into Pig Latin.",
+      "category": "text"
+    },
+    {
+      "slug": "nato-alphabet",
+      "name": "NATO Alphabet Speller",
+      "desc": "Spell text with Alfa, Bravo, Charlie and the rest.",
+      "category": "text"
+    },
+    {
+      "slug": "upside-down-text",
+      "name": "Upside Down Text",
+      "desc": "Flip text upside down with look-alike characters.",
+      "category": "text"
+    },
+    {
+      "slug": "vowel-remover",
+      "name": "Vowel Remover",
+      "desc": "Remove the vowels from every word.",
+      "category": "text"
+    },
+    {
+      "slug": "leet-speak",
+      "name": "Leet Speak Converter",
+      "desc": "Turn text into 1337 speak.",
+      "category": "text"
+    },
+    {
+      "slug": "bank-statement-converter",
+      "name": "Bank Statement Converter",
+      "desc": "Convert OFX, QFX, QIF, CAMT.053 XML, MT940 and CSV bank files to CSV, Excel, JSON, OFX or QIF.",
+      "category": "finance"
+    },
+    {
+      "slug": "csv-to-ofx",
+      "name": "CSV to OFX / QIF",
+      "desc": "Turn a bank CSV export into an OFX or QIF file that money apps can import.",
+      "category": "finance"
+    },
+    {
+      "slug": "statement-analyzer",
+      "name": "Statement Analyzer",
+      "desc": "See money in and out by month, spending by category, top payees and repeating subscriptions from any bank statement.",
+      "category": "finance"
+    },
+    {
+      "slug": "transaction-categorizer",
+      "name": "AI Transaction Categorizer",
+      "desc": "Label every payment in a bank statement (groceries, transport, bills and more) with a small AI model on your device.",
+      "category": "finance"
+    },
+    {
+      "slug": "receipt-scanner",
+      "name": "AI Receipt Scanner",
+      "desc": "Photograph receipts and get the shop, date, tax, total and line items as CSV or JSON, read by on-device OCR.",
+      "category": "finance"
+    },
+    {
+      "slug": "pdf-statement-to-csv",
+      "name": "PDF Statement to CSV",
+      "desc": "Pull transactions out of a PDF bank or card statement into CSV, Excel, OFX or QIF.",
+      "category": "finance"
+    },
+    {
+      "slug": "loan-calculator",
+      "name": "Loan & EMI Calculator",
+      "desc": "Monthly payment, total interest and a full schedule for home, car or personal loans, with extra payments.",
+      "category": "finance"
+    },
+    {
+      "slug": "compound-interest",
+      "name": "Compound Interest & SIP Calculator",
+      "desc": "See how savings, deposits and monthly SIP investments grow, with step ups and inflation.",
+      "category": "finance"
+    },
+    {
+      "slug": "gst-vat-calculator",
+      "name": "GST & VAT Calculator",
+      "desc": "Add or remove GST or VAT from one price or a whole list, with CGST, SGST and IGST split for India.",
+      "category": "finance"
+    },
+    {
+      "slug": "expense-splitter",
+      "name": "Expense Splitter",
+      "desc": "Split trip or flat expenses between friends and settle up with the fewest payments.",
+      "category": "finance"
+    },
+    {
+      "slug": "fit-file-converter",
+      "name": "FIT File Converter & Viewer",
+      "desc": "Open Garmin, Wahoo, Coros and Zwift FIT files, see the stats, route and charts, and convert to CSV, GPX, Excel or JSON.",
+      "category": "health"
+    },
+    {
+      "slug": "heart-rate-zones",
+      "name": "Heart Rate Zones",
+      "desc": "See time in each heart rate zone and the training load (TRIMP) of a workout from FIT, TCX or GPX.",
+      "category": "health"
+    },
+    {
+      "slug": "apple-health-export",
+      "name": "Apple Health Export to CSV",
+      "desc": "Turn the huge Apple Health export.zip into tidy CSV files per type, with daily totals and averages.",
+      "category": "health"
+    },
+    {
+      "slug": "pace-calculator",
+      "name": "Running Pace Calculator",
+      "desc": "Work out pace, time or distance, see splits, and predict 5K, 10K, half and full marathon times.",
+      "category": "health"
+    },
+    {
+      "slug": "bmi-bmr-calculator",
+      "name": "BMI, BMR & Calorie Calculator",
+      "desc": "Body mass index, resting and daily energy needs, body fat from a tape measure, and a healthy weight range.",
+      "category": "health"
+    },
+    {
+      "slug": "meal-photo-logger",
+      "name": "AI Meal Photo Logger",
+      "desc": "Snap your meals and get a rough calorie log: a small AI model guesses each dish on your device.",
+      "category": "health"
+    },
+    {
+      "slug": "subtitle-merger",
+      "name": "Dual Subtitle Merger",
+      "desc": "Merge two subtitle files (two languages) into one, top and bottom in ASS or stacked in SRT.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "subtitle-cleaner",
+      "name": "Subtitle Cleaner",
+      "desc": "Remove [sound] tags, speaker names and music lines, then fix overlaps, short lines and long lines.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "lrc-editor",
+      "name": "LRC Lyrics Sync Editor",
+      "desc": "Tap along to a song to time each lyric line, then export LRC for music players or SRT.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "subtitle-to-text",
+      "name": "Subtitles to Transcript",
+      "desc": "Turn SRT, VTT or ASS captions into a clean readable transcript with optional timestamps.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "subtitle-split-join",
+      "name": "Split & Join Subtitles",
+      "desc": "Split a subtitle file at set times or into equal parts, or join several files into one.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "tone-generator",
+      "name": "Tone & Noise Generator",
+      "desc": "Play and download sine, square or saw tones, sweeps, white, pink or brown noise, binaural beats and phone keys.",
+      "category": "audio"
+    },
+    {
+      "slug": "metronome",
+      "name": "Metronome & Click Track",
+      "desc": "Steady metronome with tap tempo, accents and subdivisions, plus a click track WAV download.",
+      "category": "audio"
+    },
+    {
+      "slug": "instrument-tuner",
+      "name": "Instrument Tuner",
+      "desc": "Chromatic tuner for guitar, bass, ukulele, violin and more, live from your microphone.",
+      "category": "audio"
+    },
+    {
+      "slug": "bpm-finder",
+      "name": "BPM & Key Finder",
+      "desc": "Find the tempo and musical key of songs in bulk, with tap tempo to check.",
+      "category": "audio"
+    },
+    {
+      "slug": "loudness-meter",
+      "name": "LUFS Loudness Meter",
+      "desc": "Measure integrated LUFS, true peak and loudness range, then normalize for Spotify, YouTube or podcasts.",
+      "category": "audio"
+    },
+    {
+      "slug": "find-replace-text",
+      "name": "Find & Replace Text",
+      "desc": "Find and replace in any text with many rules at once, whole words, match case and regular expressions.",
+      "category": "text"
+    },
+    {
+      "slug": "text-repeater",
+      "name": "Text Repeater",
+      "desc": "Repeat a word, emoji or line up to 100,000 times with any separator and optional numbers.",
+      "category": "text"
+    },
+    {
+      "slug": "column-extractor",
+      "name": "Column Extractor",
+      "desc": "Pull, reorder or swap columns from CSV, TSV, logs or any delimited text.",
+      "category": "text"
+    },
+    {
+      "slug": "text-to-handwriting",
+      "name": "Text to Handwriting",
+      "desc": "Turn typed text into realistic handwritten notebook pages, then save PNG or PDF.",
+      "category": "text"
+    },
+    {
+      "slug": "multi-file-replace",
+      "name": "Find & Replace in Many Files",
+      "desc": "Search and replace across many text files or a whole ZIP, with a diff preview, then download.",
+      "category": "text"
+    },
+    {
+      "slug": "patch-viewer",
+      "name": "Diff & Patch Viewer",
+      "desc": "View unified diffs and .patch files side by side, and apply a patch to a file.",
+      "category": "dev"
+    },
+    {
+      "slug": "torrent-inspector",
+      "name": "Torrent & Magnet Inspector",
+      "desc": "Open a .torrent file to see its files, size, trackers and info hash, and copy a magnet link.",
+      "category": "dev"
+    },
+    {
+      "slug": "env-converter",
+      "name": ".env Converter & Checker",
+      "desc": "Convert .env files to JSON, YAML, Docker Compose, Kubernetes ConfigMap or Secret, and find missing keys.",
+      "category": "dev"
+    },
+    {
+      "slug": "semver-calculator",
+      "name": "Semver Calculator",
+      "desc": "Check versions against npm ranges like ^1.2 or ~2.0, compare, sort and bump semantic versions.",
+      "category": "dev"
+    },
+    {
+      "slug": "wasm-inspector",
+      "name": "WebAssembly Inspector",
+      "desc": "See the sections, imports, exports with signatures, memory and toolchain of any .wasm file.",
+      "category": "dev"
+    },
+    {
+      "slug": "split-join-files",
+      "name": "File Splitter & Joiner",
+      "desc": "Split any big file into parts (.001, .002) by size or count, and join parts back into one file.",
+      "category": "archive"
+    },
+    {
+      "slug": "archive-compare",
+      "name": "Compare Archives",
+      "desc": "Compare two ZIPs (or two sets of files) and see which files were added, removed or changed.",
+      "category": "archive"
+    },
+    {
+      "slug": "checksum-manifest",
+      "name": "Checksum Manifest (SHA256SUMS)",
+      "desc": "Create or verify SHA256SUMS, MD5SUMS and SFV checksum files for many files at once.",
+      "category": "archive"
+    },
+    {
+      "slug": "zip-repair",
+      "name": "Repair ZIP",
+      "desc": "Rescue files from damaged or cut short ZIP archives and rebuild a valid ZIP.",
+      "category": "archive"
+    },
+    {
+      "slug": "epub-validator",
+      "name": "EPUB Checker",
+      "desc": "Check an EPUB for the errors that make stores reject it: mimetype, metadata, manifest, spine, navigation and broken links.",
+      "category": "ebook"
+    },
+    {
+      "slug": "kindle-clippings",
+      "name": "Kindle Highlights Exporter",
+      "desc": "Turn My Clippings.txt into clean Markdown, CSV or JSON, sorted by book, with duplicates merged.",
+      "category": "ebook"
+    },
+    {
+      "slug": "ebook-stats",
+      "name": "eBook Word Count & Stats",
+      "desc": "Word count, reading time, chapter lengths, vocabulary and reading level for EPUB, MOBI, DOCX or PDF books.",
+      "category": "ebook"
+    },
+    {
+      "slug": "ebook-cover-maker",
+      "name": "eBook Cover Maker",
+      "desc": "Design a clean book cover with title, author and a photo, at Kindle, print or audiobook sizes.",
+      "category": "ebook"
+    },
+    {
+      "slug": "bates-numbering",
+      "name": "Bates Numbering",
+      "desc": "Stamp unique Bates numbers like ABC000001 on every page, continuing across many PDFs.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-stamps",
+      "name": "PDF Stamps",
+      "desc": "Add rubber stamps like Approved, Paid, Draft or Confidential, with a date line, to any PDF page.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-to-long-image",
+      "name": "PDF to Long Image",
+      "desc": "Stack all PDF pages into one tall image (JPG, PNG, WEBP) or one tall PDF page for easy scrolling.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-scan-effect",
+      "name": "Make PDF Look Scanned",
+      "desc": "Give a digital PDF a printed and scanned look with tilt, grain, soft focus and paper tone.",
+      "category": "pdf"
+    },
+    {
+      "slug": "pdf-to-json",
+      "name": "PDF to JSON",
+      "desc": "Export PDF text with positions and fonts, lines, metadata, bookmarks, links and form fields as JSON.",
+      "category": "pdf"
+    },
+    {
+      "slug": "image-recolor",
+      "name": "Change Image Colours",
+      "desc": "Swap one colour for another or make a colour transparent, with tolerance and soft edges.",
+      "category": "image"
+    },
+    {
+      "slug": "image-stitcher",
+      "name": "Image Stitcher",
+      "desc": "Join images side by side, top to bottom or in a grid, and merge scrolling screenshots at their overlap.",
+      "category": "image"
+    },
+    {
+      "slug": "image-to-ascii",
+      "name": "Image to ASCII Art",
+      "desc": "Turn a photo or logo into ASCII text art, in colour or plain, as TXT, HTML or PNG.",
+      "category": "image"
+    },
+    {
+      "slug": "image-dpi-tool",
+      "name": "Image DPI Changer",
+      "desc": "Check and change the DPI of JPG and PNG files, or resize to an exact size in cm, mm or inches.",
+      "category": "image"
+    },
+    {
+      "slug": "signature-cleaner",
+      "name": "Signature Extractor",
+      "desc": "Turn a phone photo of your handwritten signature into a clean, transparent PNG.",
+      "category": "image"
+    },
+    {
+      "slug": "svg-to-dxf",
+      "name": "SVG to DXF",
+      "desc": "Convert SVG logos and drawings to DXF at real size in millimetres, for laser cutters and CNC.",
+      "category": "cad"
+    },
+    {
+      "slug": "hpgl-viewer",
+      "name": "HPGL / PLT Viewer",
+      "desc": "View HPGL and PLT plotter files, hide pens, and convert them to SVG, DXF or PDF at true size.",
+      "category": "cad"
+    },
+    {
+      "slug": "gear-generator",
+      "name": "Gear Generator",
+      "desc": "Make involute spur gears from teeth and module, with bore and backlash, as DXF or SVG.",
+      "category": "cad"
+    },
+    {
+      "slug": "laser-box-maker",
+      "name": "Laser Cut Box Maker",
+      "desc": "Design a finger joint box from width, depth, height and material thickness, ready to laser cut.",
+      "category": "cad"
+    },
+    {
+      "slug": "text-to-svg-path",
+      "name": "Text to SVG Path",
+      "desc": "Turn text in any font into outlined SVG paths or DXF, for logos, laser cutting and icons.",
+      "category": "font"
+    },
+    {
+      "slug": "bitmap-font-generator",
+      "name": "Bitmap Font Generator",
+      "desc": "Make a glyph atlas PNG with BMFont .fnt and JSON from any font, for game engines.",
+      "category": "font"
+    },
+    {
+      "slug": "font-renamer",
+      "name": "Font Renamer",
+      "desc": "Change a font family name, style, weight, italic flag, version and designer, then save TTF, WOFF or WOFF2.",
+      "category": "font"
+    },
+    {
+      "slug": "icon-font-generator",
+      "name": "Icon Font Generator",
+      "desc": "Turn a folder of SVG icons into an icon font (TTF, WOFF, WOFF2) with CSS classes and a demo page.",
+      "category": "font"
+    },
+    {
+      "slug": "data-profiler",
+      "name": "Data Profiler",
+      "desc": "A quick health check of any CSV, Excel or JSON file: column types, empty cells, ranges, outliers, duplicates and correlations.",
+      "category": "data"
+    },
+    {
+      "slug": "sql-on-files",
+      "name": "SQL on CSV & Excel",
+      "desc": "Run SQL queries on CSV, Excel and JSON files, join them together, and export the result.",
+      "category": "data"
+    },
+    {
+      "slug": "json-flattener",
+      "name": "JSON Flattener",
+      "desc": "Flatten nested JSON into dotted keys or CSV columns, and turn flat data back into nested JSON.",
+      "category": "data"
+    },
+    {
+      "slug": "edi-viewer",
+      "name": "HL7 & EDI Viewer",
+      "desc": "Read HL7 v2, X12 and EDIFACT messages as a clear table of segments and fields, and export JSON.",
+      "category": "data"
+    },
+    {
+      "slug": "ai-writer",
+      "name": "AI Writing Helper",
+      "desc": "Fix grammar, change tone, shorten, expand, make bullet points or draft a reply with an AI that runs in your browser.",
+      "category": "ai"
+    },
+    {
+      "slug": "sound-classifier",
+      "name": "Sound Identifier",
+      "desc": "Find out what can be heard in any recording: speech, music, animals, traffic, alarms and 500 more sounds, with a timeline.",
+      "category": "ai"
+    },
+    {
+      "slug": "near-duplicate-text",
+      "name": "Near Duplicate Finder",
+      "desc": "Find lines, sentences or paragraphs that say the same thing, even in different words, and remove the copies.",
+      "category": "ai"
+    },
+    {
+      "slug": "toxicity-checker",
+      "name": "Toxic Comment Checker",
+      "desc": "Score comments and messages for toxicity, insults, threats and hate, privately in your browser.",
+      "category": "ai"
+    },
+    {
+      "slug": "any-to-markdown",
+      "name": "Anything to Markdown",
+      "desc": "Turn PDF, Word, PowerPoint, Excel, HTML, EPUB, email and more into clean Markdown, one file or many at once.",
+      "category": "convert"
+    },
+    {
+      "slug": "emf-wmf-converter",
+      "name": "EMF & WMF Converter",
+      "desc": "Open old Windows EMF and WMF pictures and convert them to SVG, PNG, JPG or PDF, many at once.",
+      "category": "convert"
+    },
+    {
+      "slug": "mhtml-viewer",
+      "name": "MHTML Viewer",
+      "desc": "Open .mhtml and .mht saved web pages without a browser extension, pull out the pictures, or save them as plain HTML.",
+      "category": "convert"
+    },
+    {
+      "slug": "notebook-converter",
+      "name": "Jupyter Notebook Converter",
+      "desc": "View .ipynb notebooks without Jupyter and save them as HTML, PDF, Markdown or a Python script, or turn a script back into a notebook.",
+      "category": "convert"
+    },
+    {
+      "slug": "video-contact-sheet",
+      "name": "Video Contact Sheet",
+      "desc": "Make one picture with a grid of frames from a video, with timestamps and file details on top.",
+      "category": "video"
+    },
+    {
+      "slug": "countdown-video",
+      "name": "Countdown Video Maker",
+      "desc": "Make a countdown timer video with a ring, film leader or bar, beeps, and a clear background option for overlays.",
+      "category": "video"
+    },
+    {
+      "slug": "video-effects",
+      "name": "Video Effects",
+      "desc": "Add glitch, VHS, old film, mirror, kaleidoscope, pixel, sketch, heat map, neon, ghost trail and zoom pulse effects to a video.",
+      "category": "video"
+    },
+    {
+      "slug": "remove-black-bars",
+      "name": "Remove Black Bars",
+      "desc": "Find and crop away letterbox and pillarbox black bars from a video, with edges you can fine tune.",
+      "category": "video"
+    },
+    {
+      "slug": "code-to-image",
+      "name": "Code to Image",
+      "desc": "Turn code into a clean picture with syntax colours, a window frame and a background, for slides, posts and docs.",
+      "category": "design"
+    },
+    {
+      "slug": "diagram-renderer",
+      "name": "Diagram Maker (Mermaid)",
+      "desc": "Write flowcharts, sequence, class, ER, Gantt, mind map and timeline diagrams as text and save them as SVG or PNG.",
+      "category": "design"
+    },
+    {
+      "slug": "svg-blob-wave",
+      "name": "Blob & Wave Generator",
+      "desc": "Make organic blobs, layered waves and scattered shapes as SVG for websites, slides and backgrounds.",
+      "category": "design"
+    },
+    {
+      "slug": "printable-paper",
+      "name": "Printable Paper",
+      "desc": "Print graph, dot grid, lined, isometric, hexagon, music staff, handwriting and calligraphy paper as a vector PDF.",
+      "category": "design"
+    },
+    {
+      "slug": "chart-maker",
+      "name": "Chart Maker",
+      "desc": "Paste data and make bar, line, area, pie, donut and scatter charts, then save them as SVG or PNG.",
+      "category": "design"
+    },
+    {
+      "slug": "gcode-viewer",
+      "name": "G-code Viewer",
+      "desc": "See 3D printer, CNC and laser G-code layer by layer in 3D, with print time, filament and size.",
+      "category": "3d"
+    },
+    {
+      "slug": "extrude-to-3d",
+      "name": "SVG & Image to 3D",
+      "desc": "Turn a logo, icon or drawing into a solid 3D model with set thickness, rounded edges and an optional base, for printing.",
+      "category": "3d"
+    },
+    {
+      "slug": "3d-turntable",
+      "name": "3D Turntable Video",
+      "desc": "Make a smooth spinning video or GIF of any 3D model, with a clear background option.",
+      "category": "3d"
+    },
+    {
+      "slug": "point-cloud-converter",
+      "name": "Point Cloud Converter",
+      "desc": "View and convert point clouds between PLY, LAS, PCD, XYZ and CSV, and thin them out for smaller files.",
+      "category": "3d"
+    },
+    {
+      "slug": "token-counter",
+      "name": "Token Counter",
+      "desc": "Count tokens with the real GPT-4o, GPT-4, Llama 3, Mistral, Qwen, Gemma or DeepSeek tokenizer, see each token, context use and cost.",
+      "category": "llm"
+    },
+    {
+      "slug": "rag-chunker",
+      "name": "RAG Text Chunker",
+      "desc": "Split documents into overlapping chunks by characters, words or tokens for embeddings and RAG, then export JSONL, JSON or CSV.",
+      "category": "llm"
+    },
+    {
+      "slug": "finetune-dataset-checker",
+      "name": "Fine-tune Dataset Checker",
+      "desc": "Validate a JSONL fine-tuning file line by line: roles, empty replies, duplicates, token limits, then download clean train and validation splits.",
+      "category": "llm"
+    },
+    {
+      "slug": "dataset-converter",
+      "name": "Dataset Format Converter",
+      "desc": "Convert fine-tuning data between OpenAI chat JSONL, ShareGPT, Alpaca, prompt and completion, and CSV, with an optional system prompt.",
+      "category": "llm"
+    },
+    {
+      "slug": "model-file-inspector",
+      "name": "GGUF & Safetensors Inspector",
+      "desc": "Read a GGUF or safetensors model header: architecture, quantization, context length, parameter count, tokenizer and every tensor, without loading the weights.",
+      "category": "llm"
+    },
+    {
+      "slug": "prompt-template-filler",
+      "name": "Prompt Template Filler",
+      "desc": "Turn {{variables}} in a prompt into a form, fill it live, or fill it from a CSV to make many prompts or a batch JSONL file.",
+      "category": "llm"
+    },
+    {
+      "slug": "mcp-config-builder",
+      "name": "MCP Config Builder",
+      "desc": "Build Model Context Protocol server configs for Claude Desktop, Cursor, VS Code, Windsurf, Claude Code and Gemini CLI, or convert one app's config to another.",
+      "category": "llm"
+    },
+    {
+      "slug": "embedding-playground",
+      "name": "Embedding Playground",
+      "desc": "See how an AI embedding model measures meaning: a similarity grid, the closest pairs, a 2D meaning map and search, all on your device.",
+      "category": "llm"
+    },
+    {
+      "slug": "llm-stream-viewer",
+      "name": "LLM Stream Viewer",
+      "desc": "Paste a streamed or plain LLM API response (OpenAI, Anthropic, Gemini, Ollama) and get the full text, reasoning, tool calls and token usage.",
+      "category": "llm"
+    },
+    {
+      "slug": "whatsapp-chat-analyzer",
+      "name": "WhatsApp Chat Analyzer",
+      "desc": "Stats for an exported WhatsApp chat: who writes most, reply times, busiest hours and days, top words and emoji, with search and CSV.",
+      "category": "exports"
+    },
+    {
+      "slug": "spotify-history-stats",
+      "name": "Spotify History Stats",
+      "desc": "Open your Spotify data export and see listening hours, top artists, tracks, albums and podcasts, by month and hour, with skips and CSV.",
+      "category": "exports"
+    },
+    {
+      "slug": "instagram-followers-checker",
+      "name": "Instagram Followers Checker",
+      "desc": "See who does not follow you back, your fans and mutuals from your Instagram data download, with no login and nothing uploaded.",
+      "category": "exports"
+    },
+    {
+      "slug": "ai-chat-export-viewer",
+      "name": "ChatGPT & Claude Export Viewer",
+      "desc": "Read and search every chat from a ChatGPT or Claude data export, then save one chat or all of them as Markdown.",
+      "category": "exports"
+    },
+    {
+      "slug": "location-history-converter",
+      "name": "Location History Converter",
+      "desc": "Turn Google Timeline or Takeout location history into GPX, KML, GeoJSON or CSV, with distances by month and your most visited places.",
+      "category": "exports"
+    },
+    {
+      "slug": "youtube-history-stats",
+      "name": "YouTube History Stats",
+      "desc": "See your YouTube watch history from Google Takeout: videos per month, top channels, rewatched videos and your viewing hours, with CSV.",
+      "category": "exports"
+    },
+    {
+      "slug": "netflix-history-stats",
+      "name": "Netflix History Stats",
+      "desc": "See hours watched, top shows, films and binges from your Netflix viewing history CSV.",
+      "category": "exports"
+    },
+    {
+      "slug": "x-archive-viewer",
+      "name": "X (Twitter) Archive Viewer",
+      "desc": "Browse and search the posts in your X or Twitter archive, with stats, top words and your best posts.",
+      "category": "exports"
+    },
+    {
+      "slug": "data-export-explorer",
+      "name": "Data Export Explorer",
+      "desc": "Drop any \"download your data\" ZIP and see what is inside: every file, every list of records with its date range, as tables you can save.",
+      "category": "exports"
+    },
+    {
+      "slug": "gif-optimizer",
+      "name": "GIF Compressor",
+      "desc": "Shrink GIFs and animated WebP with lossy compression, fewer colours, frame dropping or a target file size.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-editor",
+      "name": "GIF Frame Editor",
+      "desc": "Reorder, delete, duplicate and retime frames, set loop count, add frames, then save as GIF, APNG, WebP or video.",
+      "category": "image"
+    },
+    {
+      "slug": "animated-converter",
+      "name": "Animated Image Converter",
+      "desc": "Convert between GIF, APNG, animated WebP and AVIF, and turn video clips into GIF, APNG or WebP.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-transform",
+      "name": "Resize, Crop & Rotate GIF",
+      "desc": "Resize, crop, rotate, flip or change the canvas and aspect ratio of GIF, APNG and WebP animations.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-speed-reverse",
+      "name": "GIF Speed, Reverse & Cut",
+      "desc": "Speed up or slow down an animation, play it backwards or as a boomerang, and cut a frame range.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-overlay",
+      "name": "Add Text & Images to GIF",
+      "desc": "Animated captions, a white caption bar, logos and stickers on chosen frames, and freehand drawing on GIFs.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-effects",
+      "name": "GIF Effects & Filters",
+      "desc": "Colour filters, rounded corners, censor areas, pixel art, halftone, transparency and AI background removal for animations.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-combine",
+      "name": "Combine GIFs",
+      "desc": "Put animations side by side, stacked, in a grid, or one after another, with shared timing.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-splitter",
+      "name": "GIF to Frames",
+      "desc": "Split a GIF, APNG, WebP or short clip into PNG, JPG or WebP frames and download them as a ZIP.",
+      "category": "image"
+    },
+    {
+      "slug": "static-to-gif",
+      "name": "Animate a Still Image",
+      "desc": "Make a still image shake, pulse, zoom, spin, glitch or wobble, or fade between several images.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-analyzer",
+      "name": "GIF Inspector",
+      "desc": "See frames, delays, disposal, palette, loop count and the block structure of GIF, APNG and WebP files.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-repair",
+      "name": "Repair GIF",
+      "desc": "Recover cut-off or damaged GIFs by keeping every frame that can still be read and writing a clean file.",
+      "category": "image"
+    },
+    {
+      "slug": "sprite-sheet",
+      "name": "Sprite Sheet Maker & Cutter",
+      "desc": "Turn a GIF, clip or images into a sprite sheet with CSS and JSON, or cut a sheet back into frames or a GIF.",
+      "category": "image"
+    },
+    {
+      "slug": "gif-to-bitmap",
+      "name": "GIF to C Array (Arduino / OLED)",
+      "desc": "Convert a GIF or image into monochrome byte arrays for SSD1306 OLEDs with Adafruit GFX or U8g2.",
+      "category": "image"
+    },
+    {
+      "slug": "webp-maker",
+      "name": "Animated WebP Maker",
+      "desc": "Build an animated WebP from images or a video clip, with transparency, timing and loop control.",
+      "category": "image"
+    },
+    {
+      "slug": "apng-maker",
+      "name": "APNG Maker",
+      "desc": "Build an animated PNG from images or a clip, with full transparency and per-frame timing.",
+      "category": "image"
+    },
+    {
+      "slug": "jxl-maker",
+      "name": "JPEG XL Converter",
+      "desc": "Convert images to JPEG XL with lossy or lossless encoding, effort and progressive options.",
+      "category": "image"
+    },
+    {
+      "slug": "lottie-converter",
+      "name": "Lottie & TGS Converter",
+      "desc": "Preview Lottie JSON, .lottie and Telegram .tgs stickers and render them to GIF, APNG, WebP, MP4 or WebM.",
+      "category": "image"
+    },
+    {
+      "slug": "aseprite-converter",
+      "name": "Aseprite Converter",
+      "desc": "Open .aseprite and .ase files and export GIF, APNG, WebP, MP4 or a sprite sheet, by tag and with crisp scaling.",
+      "category": "image"
+    },
+    {
+      "slug": "motion-photo-extractor",
+      "name": "Motion Photo & Live Photo Extractor",
+      "desc": "Pull the video out of Google and Samsung motion photos and Apple Live Photo bundles, as MP4, GIF or a still.",
+      "category": "image"
+    },
+    {
+      "slug": "legacy-anim-converter",
+      "name": "Retro Animation Converter",
+      "desc": "Convert FLI/FLC, Amiga ANIM and IFF, Deluxe Paint ANM, CDXL, MNG and Smush animations to GIF, APNG, WebP or MP4.",
+      "category": "image"
+    },
+    {
+      "slug": "video-crop",
+      "name": "Crop Video",
+      "desc": "Crop a video visually with aspect presets for Reels, Shorts and TikTok (9:16), square (1:1) and portrait (4:5).",
+      "category": "video"
+    },
+    {
+      "slug": "video-rotate",
+      "name": "Rotate & Flip Video",
+      "desc": "Rotate a video 90, 180 or 270 degrees or mirror it, with an instant no-quality-loss option for MP4 and MOV.",
+      "category": "video"
+    },
+    {
+      "slug": "video-reverse",
+      "name": "Reverse Video",
+      "desc": "Play a video backwards with reversed sound, or make a forward-and-back boomerang loop.",
+      "category": "video"
+    },
+    {
+      "slug": "video-resize",
+      "name": "Resize Video",
+      "desc": "Change resolution or aspect ratio with platform presets, filling the space with a blurred copy or a colour.",
+      "category": "video"
+    },
+    {
+      "slug": "video-loop",
+      "name": "Loop Video",
+      "desc": "Repeat a clip a number of times or up to an exact length. Repeating is lossless and fast.",
+      "category": "video"
+    },
+    {
+      "slug": "video-watermark",
+      "name": "Watermark Video",
+      "desc": "Add a text or logo watermark to a video with position, size and opacity controls.",
+      "category": "video"
+    },
+    {
+      "slug": "add-text-to-video",
+      "name": "Add Text & Stickers to Video",
+      "desc": "Timed text, emoji stickers, freehand drawing and a progress bar on any video.",
+      "category": "video"
+    },
+    {
+      "slug": "add-audio-to-video",
+      "name": "Add Audio to Video",
+      "desc": "Add music, replace the soundtrack, mix it with the original or add a second track, with a sync offset.",
+      "category": "video"
+    },
+    {
+      "slug": "video-overlay",
+      "name": "Picture in Picture & Background",
+      "desc": "Overlay a second video or image, place a video on a coloured or image background, or add a slow zoom.",
+      "category": "video"
+    },
+    {
+      "slug": "split-screen-video",
+      "name": "Split Screen Video",
+      "desc": "Show 2 to 4 videos side by side, stacked or in a grid, with gap colour and sound choice.",
+      "category": "video"
+    },
+    {
+      "slug": "video-filters",
+      "name": "Video Filters & Colour",
+      "desc": "Brightness, contrast, saturation, warmth, sharpen and unblur, blur, vignette, denoise and LUT colour grading.",
+      "category": "video"
+    },
+    {
+      "slug": "blur-video",
+      "name": "Blur Part of a Video",
+      "desc": "Blur, pixelate or black out faces, plates and screens in fixed areas, for the whole video or a time range.",
+      "category": "video"
+    },
+    {
+      "slug": "video-stabilizer",
+      "name": "Stabilize Video",
+      "desc": "Reduce camera shake in handheld clips with an optional zoom to hide moving edges.",
+      "category": "video"
+    },
+    {
+      "slug": "video-fps",
+      "name": "Frame Rate, Slow Motion & Time-lapse",
+      "desc": "Change frame rate, interpolate smooth motion, make slow motion, time-lapse or a stop-motion look.",
+      "category": "video"
+    },
+    {
+      "slug": "freeze-frame",
+      "name": "Freeze Frame",
+      "desc": "Hold any moment of a video for a few seconds, then let it carry on.",
+      "category": "video"
+    },
+    {
+      "slug": "video-delogo",
+      "name": "Remove Logo from Video",
+      "desc": "Fill in a fixed logo, watermark or date stamp from the surrounding pixels.",
+      "category": "video"
+    },
+    {
+      "slug": "burn-subtitles",
+      "name": "Add Subtitles to Video",
+      "desc": "Burn SRT, VTT or ASS subtitles into a video with your style, or add them as a switchable track in MP4 or MKV.",
+      "category": "video"
+    },
+    {
+      "slug": "images-to-video",
+      "name": "Images to Video",
+      "desc": "Make a slideshow video from photos with music, crossfades, a slow Ken Burns zoom and per-slide timing.",
+      "category": "video"
+    },
+    {
+      "slug": "pdf-to-video",
+      "name": "PDF to Video",
+      "desc": "Turn the pages of a PDF or exported slide deck into a timed MP4 slideshow with music and transitions.",
+      "category": "video"
+    },
+    {
+      "slug": "video-background-remover",
+      "name": "Green Screen Video",
+      "desc": "Remove a green or blue screen and replace it with a colour, image, another video or transparency.",
+      "category": "video"
+    },
+    {
+      "slug": "video-repair",
+      "name": "Repair Video",
+      "desc": "Fix videos that will not play or seek by rebuilding the container and index, or re-encoding readable frames.",
+      "category": "video"
+    },
+    {
+      "slug": "media-info",
+      "name": "Media Info",
+      "desc": "See codecs, bitrate, resolution, frame rate, HDR, channels, chapters and tags of any video or audio file.",
+      "category": "video"
+    },
+    {
+      "slug": "teleprompter",
+      "name": "Teleprompter",
+      "desc": "Scroll your script over the camera preview while you record, with speed, size and mirror controls.",
+      "category": "video"
+    },
+    {
+      "slug": "device-test",
+      "name": "Webcam, Mic & Speaker Test",
+      "desc": "Check your camera, microphone level and left and right speakers before a call or recording.",
+      "category": "video"
+    },
+    {
+      "slug": "archive-extractor",
+      "name": "Open Any Archive",
+      "desc": "Open ZIP, 7Z, RAR, TAR, GZ, XZ, ISO, CAB, DEB, RPM, JAR and more. Preview files and download what you need.",
+      "category": "archive"
+    },
+    {
+      "slug": "archive-creator",
+      "name": "Create Archive",
+      "desc": "Pack files and folders into ZIP (with AES-256 password), 7Z, TAR, TAR.GZ, TAR.XZ, TAR.BZ2 or TAR.ZST.",
+      "category": "archive"
+    },
+    {
+      "slug": "archive-converter",
+      "name": "Archive Converter",
+      "desc": "Convert RAR, 7Z, TAR, ISO, CAB and more to ZIP, 7Z or TAR, keeping folders and names.",
+      "category": "archive"
+    },
+    {
+      "slug": "file-compressor",
+      "name": "Gzip, Brotli, Zstd and XZ",
+      "desc": "Compress a single file with Gzip, Brotli, Zstandard, XZ or Bzip2, compare sizes, or decompress one.",
+      "category": "archive"
+    },
+    {
+      "slug": "subtitle-converter",
+      "name": "Subtitle Converter",
+      "desc": "Convert between SRT, VTT, ASS, SSA, SBV, SUB, LRC, SAMI, TTML, JSON and CSV in bulk.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "subtitle-editor",
+      "name": "Subtitle Editor",
+      "desc": "Create and edit subtitles against a video preview. Set times from the player, split lines, save SRT, VTT or ASS.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "subtitle-sync",
+      "name": "Subtitle Shift and Sync",
+      "desc": "Fix out-of-sync subtitles: shift all lines, correct frame rate drift, or line up two points.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "extract-subtitles",
+      "name": "Extract Subtitles",
+      "desc": "Pull embedded subtitle tracks out of MKV, MP4 and MOV videos as SRT, VTT, ASS and more.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "subtitle-translator",
+      "name": "Subtitle Translator",
+      "desc": "Translate SRT, VTT or ASS files into 50+ languages on your device, keeping every timestamp.",
+      "category": "subtitle"
+    },
+    {
+      "slug": "audio-speed-pitch",
+      "name": "Audio Speed and Pitch",
+      "desc": "Change speed without changing pitch, or shift pitch by semitones without changing speed.",
+      "category": "audio"
+    },
+    {
+      "slug": "volume-booster",
+      "name": "Volume Booster and Normalizer",
+      "desc": "Make quiet audio or video louder, or even out loudness to a standard level (EBU R128).",
+      "category": "audio"
+    },
+    {
+      "slug": "noise-remover",
+      "name": "Noise Reduction",
+      "desc": "Remove hiss, fan noise, hum and rumble from voice recordings and video sound.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-tag-editor",
+      "name": "Audio Tag Editor",
+      "desc": "Edit title, artist, album, year, genre, lyrics and cover art in MP3, M4A, FLAC and OGG files.",
+      "category": "audio"
+    },
+    {
+      "slug": "ringtone-maker",
+      "name": "Ringtone Maker",
+      "desc": "Cut the best part of a song, add fades and save an iPhone M4R or an Android MP3 ringtone.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-reverse",
+      "name": "Reverse Audio",
+      "desc": "Play any sound backwards. Videos are reversed too.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-equalizer",
+      "name": "Equalizer and Bass Boost",
+      "desc": "10-band equalizer with bass boost, vocal and treble presets and a live preview.",
+      "category": "audio"
+    },
+    {
+      "slug": "silence-remover",
+      "name": "Remove Silence",
+      "desc": "Cut silent parts and long pauses from audio or video automatically (jump cuts).",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-mixer",
+      "name": "Audio Mixer",
+      "desc": "Layer tracks with their own volume, start time, pan and fades, then export one mix.",
+      "category": "audio"
+    },
+    {
+      "slug": "audio-splitter",
+      "name": "Split Audio",
+      "desc": "Split audio into equal parts, fixed lengths, at chosen times, or wherever there is silence.",
+      "category": "audio"
+    },
+    {
+      "slug": "waveform-image",
+      "name": "Waveform and Spectrogram Image",
+      "desc": "Turn audio into waveform art or a spectrogram, as PNG or SVG.",
+      "category": "audio"
+    },
+    {
+      "slug": "midi-player",
+      "name": "MIDI Player and Converter",
+      "desc": "Play MIDI files, see the notes, mute tracks and render them to MP3 or WAV.",
+      "category": "audio"
+    },
+    {
+      "slug": "music-visualizer",
+      "name": "Audio to Video Visualizer",
+      "desc": "Turn a song or podcast clip into an MP4 with cover art and a moving waveform or spectrum.",
+      "category": "audio"
+    },
+    {
+      "slug": "pdf-to-speech",
+      "name": "PDF to Speech",
+      "desc": "Read PDFs, Word files and e-books aloud with natural AI voices and save an audiobook file.",
+      "category": "audio"
+    },
+    {
+      "slug": "vocal-remover",
+      "name": "Vocal Remover (Karaoke)",
+      "desc": "Make a karaoke version of a stereo song and get a rough vocal track, right in your browser.",
+      "category": "audio"
+    },
+    {
+      "slug": "ebook-converter",
+      "name": "E-book Converter",
+      "desc": "Convert EPUB, MOBI, AZW3, FB2, CBZ, DOCX, PDF, TXT and more to EPUB, PDF, Word, HTML, TXT, Markdown or FB2.",
+      "category": "ebook"
+    },
+    {
+      "slug": "ebook-reader",
+      "name": "E-book Reader",
+      "desc": "Read EPUB, MOBI, AZW3, FB2 and CBZ comics in your browser with themes, search and a table of contents.",
+      "category": "ebook"
+    },
+    {
+      "slug": "epub-editor",
+      "name": "EPUB Editor",
+      "desc": "Change the cover, title, author, series and tags of an EPUB, shrink its images, or merge several books.",
+      "category": "ebook"
+    },
+    {
+      "slug": "comic-converter",
+      "name": "Comic Converter",
+      "desc": "Convert CBZ, CBR, CB7 and PDF comics to PDF, CBZ, CB7 or images, and shrink big comics.",
+      "category": "ebook"
+    },
+    {
+      "slug": "document-converter",
+      "name": "Document Converter",
+      "desc": "Convert DOCX, ODT, RTF, Markdown, HTML, TXT and EPUB to Word, PDF, Markdown, HTML, TXT, RTF or EPUB.",
+      "category": "convert"
+    },
+    {
+      "slug": "office-viewer",
+      "name": "Office Viewer",
+      "desc": "View Word, Excel and PowerPoint files (DOCX, XLSX, XLS, ODS, CSV, PPTX), plus ODT and RTF, without converting.",
+      "category": "convert"
+    },
+    {
+      "slug": "markdown-to-docx",
+      "name": "Markdown to Word",
+      "desc": "Turn Markdown into a real Word document with headings, lists, tables, links and code.",
+      "category": "convert"
+    },
+    {
+      "slug": "docx-to-markdown",
+      "name": "Word to Markdown",
+      "desc": "Convert DOCX to clean Markdown with headings, lists, links and tables.",
+      "category": "convert"
+    },
+    {
+      "slug": "rtf-converter",
+      "name": "RTF Viewer and Converter",
+      "desc": "Open RTF files (with tables and WMF or EMF pictures) and convert them to PDF, Word, HTML or text.",
+      "category": "convert"
+    },
+    {
+      "slug": "email-viewer",
+      "name": "Email Viewer (EML, MSG, MBOX)",
+      "desc": "Open EML, Outlook MSG and MBOX files, save attachments and export messages as PDF.",
+      "category": "convert"
+    },
+    {
+      "slug": "pdf-summarizer",
+      "name": "AI Summarizer",
+      "desc": "Summarize PDFs, Word files and long text on your device, as paragraphs or key points.",
+      "category": "ai"
+    },
+    {
+      "slug": "translate-pdf",
+      "name": "Translate PDF and Documents",
+      "desc": "Translate PDF, Word and text documents into 50+ languages on your device and save as PDF or DOCX.",
+      "category": "ai"
+    },
+    {
+      "slug": "question-generator",
+      "name": "Quiz and Flashcard Generator",
+      "desc": "Make flashcards and multiple-choice quizzes from notes or a document. Export to Anki.",
+      "category": "ai"
+    },
+    {
+      "slug": "chat-pdf",
+      "name": "Chat with PDF",
+      "desc": "Ask questions about a PDF or document and get answers with page numbers, fully offline.",
+      "category": "ai"
+    },
+    {
+      "slug": "data-converter",
+      "name": "Data Format Converter",
+      "desc": "Convert between JSON, YAML, XML, TOML, INI, CSV, NDJSON, MessagePack, CBOR and BSON.",
+      "category": "data"
+    },
+    {
+      "slug": "csv-editor",
+      "name": "CSV & Spreadsheet Editor",
+      "desc": "Edit CSV and Excel files in a fast grid: sort, filter, dedupe, find and replace, split and merge.",
+      "category": "data"
+    },
+    {
+      "slug": "sqlite-viewer",
+      "name": "SQLite Browser",
+      "desc": "Open .db and .sqlite files, browse tables, run SQL and export results to CSV or JSON.",
+      "category": "data"
+    },
+    {
+      "slug": "parquet-viewer",
+      "name": "Parquet / Arrow / Avro Viewer",
+      "desc": "View, filter and convert Parquet, Arrow, Feather and Avro files to CSV, JSON or Excel.",
+      "category": "data"
+    },
+    {
+      "slug": "geo-converter",
+      "name": "GPS / GIS Converter",
+      "desc": "Convert GPX, KML, KMZ, GeoJSON, Shapefile, TCX and CSV with a map preview and track stats.",
+      "category": "data"
+    },
+    {
+      "slug": "json-diff",
+      "name": "JSON Diff",
+      "desc": "Compare two JSON documents by structure and get a list of changes or a JSON Patch.",
+      "category": "data"
+    },
+    {
+      "slug": "json-query",
+      "name": "JSONPath / JSONata Tester",
+      "desc": "Query and reshape JSON with JSONPath, JSONata or a JavaScript expression, with live results.",
+      "category": "data"
+    },
+    {
+      "slug": "json-schema-validator",
+      "name": "JSON Schema Validator",
+      "desc": "Validate JSON against a schema (Draft-07 or 2020-12) and generate a schema from sample data.",
+      "category": "data"
+    },
+    {
+      "slug": "xml-tools",
+      "name": "XML Formatter, XPath & Validator",
+      "desc": "Format or minify XML, check it is well-formed and test XPath expressions.",
+      "category": "data"
+    },
+    {
+      "slug": "password-hasher",
+      "name": "Bcrypt / Argon2 / Scrypt Hasher",
+      "desc": "Hash and verify passwords with Argon2id, bcrypt, scrypt and PBKDF2.",
+      "category": "dev"
+    },
+    {
+      "slug": "encryption-tool",
+      "name": "Encrypt / Decrypt Text & Files",
+      "desc": "Password-protect text or any file with AES-256-GCM, ChaCha20-Poly1305 or OpenSSL-compatible AES.",
+      "category": "dev"
+    },
+    {
+      "slug": "pgp-tool",
+      "name": "PGP Encrypt / Sign / Keys",
+      "desc": "Generate PGP keys, encrypt and decrypt messages or files, sign and verify, and inspect keys.",
+      "category": "dev"
+    },
+    {
+      "slug": "key-generator",
+      "name": "RSA / ECDSA / SSH Key Generator",
+      "desc": "Generate Ed25519, ECDSA and RSA key pairs as OpenSSH, PEM and JWK.",
+      "category": "dev"
+    },
+    {
+      "slug": "cert-decoder",
+      "name": "Certificate / CSR / PEM Decoder",
+      "desc": "Decode X.509 certificates, CSRs, CRLs and any ASN.1 structure from PEM or DER.",
+      "category": "dev"
+    },
+    {
+      "slug": "otp-generator",
+      "name": "TOTP / HOTP Generator",
+      "desc": "Generate and check 2FA codes, and make QR codes for authenticator apps.",
+      "category": "dev"
+    },
+    {
+      "slug": "bip39-generator",
+      "name": "BIP39 Mnemonic Generator",
+      "desc": "Generate and validate BIP39 seed phrases offline, in 10 languages, with the derived seed.",
+      "category": "dev"
+    },
+    {
+      "slug": "cipher-tools",
+      "name": "Classic Ciphers & Codes",
+      "desc": "Caesar, ROT13, ROT47, Vigenère, Atbash, Affine, Morse, Bacon, rail fence, XOR, NATO, Braille and more.",
+      "category": "dev"
+    },
+    {
+      "slug": "encoding-recipes",
+      "name": "Encoding Toolbox (Recipe Chains)",
+      "desc": "Chain encodings: Base64, hex, Base32/58/62/85, gzip, URL, punycode, quoted-printable, MessagePack, protobuf and more.",
+      "category": "dev"
+    },
+    {
+      "slug": "string-escape",
+      "name": "String Escape / Unescape",
+      "desc": "Escape or unescape text for JSON, JavaScript, Java, C#, Python, C, Go, SQL, CSV, regex, shell and HTML.",
+      "category": "dev"
+    },
+    {
+      "slug": "ip-subnet-calculator",
+      "name": "IP Subnet Calculator",
+      "desc": "IPv4 and IPv6 CIDR calculator, subnet splitter, range to CIDR and ULA generator.",
+      "category": "dev"
+    },
+    {
+      "slug": "mac-address-tools",
+      "name": "MAC Address Lookup & Generator",
+      "desc": "Find the vendor of a MAC address offline, convert formats and generate random MACs.",
+      "category": "dev"
+    },
+    {
+      "slug": "device-info",
+      "name": "Device & User-Agent Info",
+      "desc": "See your browser, OS, screen, GPU and supported features, or parse any user-agent string.",
+      "category": "dev"
+    },
+    {
+      "slug": "meta-tag-generator",
+      "name": "Meta / Open Graph Tag Generator",
+      "desc": "Write SEO, Open Graph and X card tags with live search and social previews.",
+      "category": "dev"
+    },
+    {
+      "slug": "http-status-codes",
+      "name": "HTTP Status Codes",
+      "desc": "Searchable list of HTTP status codes with plain meanings and when to use each.",
+      "category": "dev"
+    },
+    {
+      "slug": "mime-lookup",
+      "name": "MIME Type Lookup",
+      "desc": "Find the MIME type for a file extension, or the extensions for a MIME type.",
+      "category": "dev"
+    },
+    {
+      "slug": "keycode-info",
+      "name": "Keycode Info",
+      "desc": "Press any key to see event.key, event.code, keyCode, location and modifiers.",
+      "category": "dev"
+    },
+    {
+      "slug": "basic-auth-generator",
+      "name": "Basic Auth Header Generator",
+      "desc": "Build or decode HTTP Authorization: Basic headers, with curl and fetch examples.",
+      "category": "dev"
+    },
+    {
+      "slug": "html-wysiwyg",
+      "name": "HTML WYSIWYG Editor",
+      "desc": "Write rich text like a word processor and get clean HTML you can copy or download.",
+      "category": "dev"
+    },
+    {
+      "slug": "docker-compose-converter",
+      "name": "docker run to Compose",
+      "desc": "Turn one or more docker run commands into a docker compose YAML file.",
+      "category": "dev"
+    },
+    {
+      "slug": "chmod-calculator",
+      "name": "chmod Calculator",
+      "desc": "Convert Unix permissions between checkboxes, octal (755) and symbolic (rwxr-xr-x).",
+      "category": "dev"
+    },
+    {
+      "slug": "phone-parser",
+      "name": "Phone Number Parser",
+      "desc": "Parse, validate and format international phone numbers, in bulk or found inside text.",
+      "category": "dev"
+    },
+    {
+      "slug": "iban-validator",
+      "name": "IBAN & BIC Validator",
+      "desc": "Validate and parse IBAN and BIC/SWIFT codes offline, one at a time or in bulk.",
+      "category": "dev"
+    },
+    {
+      "slug": "file-identifier",
+      "name": "File Type Identifier",
+      "desc": "Find out what a file really is from its magic bytes, with entropy and header view.",
+      "category": "dev"
+    },
+    {
+      "slug": "hex-viewer",
+      "name": "Hex Viewer",
+      "desc": "View any file as hex and ASCII, search bytes, inspect values and extract strings.",
+      "category": "dev"
+    },
+    {
+      "slug": "gettext-converter",
+      "name": "PO / MO / CSV Converter",
+      "desc": "Compile gettext PO to MO, decompile MO to PO, or move translations to CSV and Excel.",
+      "category": "dev"
+    },
+    {
+      "slug": "bulk-file-renamer",
+      "name": "Bulk File Renamer",
+      "desc": "Rename many files with patterns, numbering, find and replace and photo dates. Save as ZIP or rename in place.",
+      "category": "dev"
+    },
+    {
+      "slug": "cheat-sheets",
+      "name": "Git & Regex Cheat Sheets",
+      "desc": "Searchable cheat sheets for Git, regex, Markdown, Docker and the Linux shell.",
+      "category": "dev"
+    },
+    {
+      "slug": "time-zone-converter",
+      "name": "Time Zone Converter",
+      "desc": "Convert times across zones, keep a world clock and find meeting times that suit everyone.",
+      "category": "text"
+    },
+    {
+      "slug": "html-to-markdown",
+      "name": "HTML to Markdown",
+      "desc": "Convert HTML or rich text pasted from web pages, Word or Docs into clean Markdown.",
+      "category": "text"
+    },
+    {
+      "slug": "spell-checker",
+      "name": "Spell & Grammar Checker",
+      "desc": "Check spelling and common grammar slips in text, DOCX or PDF, with one-click fixes.",
+      "category": "text"
+    },
+    {
+      "slug": "fancy-text",
+      "name": "Fancy Text Generator",
+      "desc": "Turn text into bold, italic, script, gothic, bubble and other Unicode styles for bios and posts.",
+      "category": "text"
+    },
+    {
+      "slug": "math-evaluator",
+      "name": "Math Evaluator & Calculator",
+      "desc": "A calculator notebook with units, percentages, variables, matrices, plus a time-left (ETA) helper.",
+      "category": "text"
+    },
+    {
+      "slug": "stopwatch-timer",
+      "name": "Stopwatch & Timer",
+      "desc": "Stopwatch with laps, countdown timer with alarm, and an interval timer for workouts.",
+      "category": "text"
+    },
+    {
+      "slug": "emoji-picker",
+      "name": "Emoji Picker",
+      "desc": "Search and copy emoji by name, tag or :shortcode:, with skin tones and code points.",
+      "category": "text"
+    },
+    {
+      "slug": "ascii-art",
+      "name": "ASCII Art Text",
+      "desc": "Make FIGlet text banners in 30 fonts and copy them as text, code comments or PNG.",
+      "category": "text"
+    },
+    {
+      "slug": "coordinate-converter",
+      "name": "Coordinate Converter",
+      "desc": "Convert between decimal degrees, DMS, UTM and MGRS, and measure distance between points.",
+      "category": "text"
+    },
+    {
+      "slug": "random-generator",
+      "name": "Random Generator",
+      "desc": "Random numbers, dice, coin flips, list picks, teams, strings, ports and dates.",
+      "category": "text"
+    },
+    {
+      "slug": "text-reverser",
+      "name": "Reverse Text",
+      "desc": "Reverse characters, words or lines, or flip text upside down.",
+      "category": "text"
+    },
+    {
+      "slug": "line-numbers",
+      "name": "Add / Remove Line Numbers",
+      "desc": "Number lines with your own format and padding, or strip existing line numbers.",
+      "category": "text"
+    },
+    {
+      "slug": "slug-generator",
+      "name": "Slug Generator",
+      "desc": "Make clean URL slugs from titles, with transliteration and length limits.",
+      "category": "text"
+    },
+    {
+      "slug": "text-extractor",
+      "name": "Extract Emails, URLs, IPs",
+      "desc": "Pull emails, URLs, domains, IPs, phone numbers, hashes, dates and more out of any text.",
+      "category": "text"
+    },
+    {
+      "slug": "list-tools",
+      "name": "List Compare & Convert",
+      "desc": "Compare two lists (in both, only in one), dedupe, sort, shuffle, wrap and change separators.",
+      "category": "text"
+    },
+    {
+      "slug": "currency-converter",
+      "name": "Currency Converter",
+      "desc": "Convert currencies with daily European Central Bank rates and see the trend.",
+      "category": "text"
+    }
+  ]
+}

@@ -3,10 +3,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAppContext } from "@/context/AppContext";
 import {
   useStreakContext,
-  formatDigitalClock,
-  formatSessionTime,
-  formatDurationDetailed,
-  formatSessionDate,
 } from "@/context/StreakContext";
 import {
   useWorkspaceContext,
@@ -14,7 +10,6 @@ import {
   WORKSPACE_MODE_KEY,
   WORKSPACE_BYPASSED_KEY,
 } from "@/context/WorkspaceContext";
-import { useToast } from "@/hooks/use-toast";
 import { StudySessionWidget } from "@/components/StudySessionWidget";
 import { SeasonAdminCard } from "@/components/SeasonAdminCard";
 import { WaterAdminCard } from "@/components/WaterAdminCard";
@@ -41,7 +36,7 @@ import {
 
 
 import JSZip from "jszip";
-import { idbGetAllKeys, idbGet, idbSet } from "@/lib/idb";
+import { idbGet, idbSet } from "@/lib/idb";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { sendPasswordResetEmail } from "firebase/auth";
@@ -54,7 +49,6 @@ import {
   FileText,
   Flame,
   Clock,
-  Tag,
   Upload,
   Download,
   Plus,
@@ -66,7 +60,6 @@ import {
   Trash2,
   Trophy,
   BookOpen,
-  Star,
   Zap,
   Target,
   LayoutDashboard,
@@ -74,13 +67,9 @@ import {
   Database,
   Archive,
   RefreshCw,
-  ChevronDown,
   ChevronRight as ChevRight,
   ChevronLeft,
-  AlarmClock,
   Layers,
-  Globe,
-  Radio,
   LogOut,
   FileVideo,
   Check,
@@ -94,9 +83,6 @@ import {
   Folder,
   FolderOpen,
   HardDrive,
-  Play,
-  Pause,
-  Square,
   Eye,
   EyeOff,
   AlertCircle,
@@ -532,7 +518,6 @@ function SystemPerformance() {
       });
     }
 
-    let lastTime = performance.now();
     let intervalId: any;
 
     intervalId = setInterval(() => {
@@ -680,16 +665,8 @@ export default function AdminPage() {
   const {
     streakData,
     todaySession,
-    sessionState,
-    sessionElapsedSeconds,
-    sessionStartTime,
-    startSession,
-    pauseSession,
-    resumeSession,
-    endSession,
     completedSessions,
   } = useStreakContext();
-  const { toast } = useToast();
   const {
     isSupported,
     storageMode,
@@ -753,7 +730,6 @@ export default function AdminPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [showStats, setShowStats] = useState(false);
   const [spikeOffset, setSpikeOffset] = useState(0);
-  const [dateRangeOffset, setDateRangeOffset] = useState(0); // -1 = past 365 days, 0 = current, +1 = future 365 days
   const [selectedAnalyticsDate, setSelectedAnalyticsDate] = useState<string | null>(null);
 
   // ── Account Config State ──────────────────────────────────────────────────
@@ -763,9 +739,6 @@ export default function AdminPage() {
   const [accPass, setAccPass] = useState("");
   const [accLoading, setAccLoading] = useState(false);
   const [accMsg, setAccMsg] = useState("");
-  const [otpStep, setOtpStep] = useState<"idle" | "sent" | "verified">("idle");
-  const [otpInput, setOtpInput] = useState("");
-  const [generatedOtp, setGeneratedOtp] = useState("");
 
   // ── OpenRouter API Keys State (Multi-Key Failover) ────────────────────────
   const [openRouterKeys, setOpenRouterKeys] = useState<string[]>(() => getOpenRouterApiKeys());
@@ -1133,7 +1106,7 @@ export default function AdminPage() {
     };
 
     // Get date range for the current period
-    const { startDate, endDate } = getDateRange(dateRangeOffset);
+    const { startDate, endDate } = getDateRange(0);
     const isInRange = (date: any) => {
       const d = new Date(date);
       return d >= startDate && d <= endDate;
@@ -1284,7 +1257,7 @@ export default function AdminPage() {
       },
       dailyRec,
     };
-  }, [streakData, completedSessions.length, refreshKey, dateRangeOffset]);
+  }, [streakData, completedSessions.length, refreshKey]);
 
   // ── Chart data (memoized so live session timer ticks never re-render Recharts) ──
   const todoChartData = useMemo(() => [

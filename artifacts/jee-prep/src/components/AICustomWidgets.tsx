@@ -5,7 +5,6 @@ import {
   RotateCcw,
   ZoomIn,
   ZoomOut,
-  Maximize2,
   ExternalLink,
   BookOpen,
   Award,
@@ -14,12 +13,10 @@ import {
   XCircle,
   Info,
   Sliders,
-  ChevronRight,
   TrendingUp,
   Cpu,
   Tv,
   HelpCircle,
-  FileText,
   X,
   ThumbsUp,
   ThumbsDown,
@@ -213,7 +210,7 @@ export function GraphWidget({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   
-  const [functions, setFunctions] = useState<string[]>(() => {
+  const [functions] = useState<string[]>(() => {
     let rawFuncs: any[] = [];
     if (Array.isArray(initialFunctions)) {
       rawFuncs = initialFunctions;
@@ -226,7 +223,6 @@ export function GraphWidget({
       .map(f => (f !== null && f !== undefined ? String(f).trim() : ""))
       .filter(f => f.length > 0);
   });
-  const [newFuncInput, setNewFuncInput] = useState("");
   const [xRange, setXRange] = useState<[number, number]>(initialXRange);
   const [yRange, setYRange] = useState<[number, number]>(initialYRange);
   const [isClosed, setIsClosed] = useState(false);

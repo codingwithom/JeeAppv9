@@ -1444,7 +1444,7 @@ export default function MusicPage() {
   const {
     playlists, currentSong, currentPlaylistId, isPlaying, duration, volume, isMuted, progress,
     addPlaylist, deletePlaylist, renamePlaylist, updatePlaylistCover,
-    updatePlaylistColor, updatePlaylistBg, updatePlaylistDescription, removeSongFromPlaylist, playSong,
+    updatePlaylistBg, updatePlaylistDescription, removeSongFromPlaylist, playSong,
     nextSong, reorderPlaylists, reorderSongs, analyserNode, hasLiveAnalyser,
   } = useMusicContext();
   const coverInputRef = useRef<HTMLInputElement>(null);

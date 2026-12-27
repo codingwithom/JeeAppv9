@@ -27,7 +27,6 @@ import {
   X,
   Globe,
   Download,
-  Menu,
   Trash2,
   RefreshCw,
   Plus,
@@ -38,7 +37,6 @@ import {
   Copy,
   ExternalLink,
   Image as ImageIcon,
-  TrendingUp,
   ThumbsUp,
   ThumbsDown,
   HelpCircle,
@@ -47,7 +45,6 @@ import {
   MoreVertical,
   Volume2,
   VolumeX,
-  ChevronDown,
   ChevronLeft,
   Mic,
   MicOff,
@@ -949,66 +946,6 @@ function getSourceName(uri: string, title?: string): string {
     return parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
   }
   return "Source";
-}
-
-function MessageSources({ sources }: { sources: { uri: string; title: string; favicon: string; snippet?: string; thumbnail?: string }[] }) {
-  return (
-    <div className="flex gap-3 overflow-x-auto pb-3 mb-4 snap-x no-scrollbar select-none">
-      {sources.map((src, idx) => {
-        let hostname = "Source";
-        try { hostname = new URL(src.uri).hostname; } catch (e) {}
-        const cleanName = getSourceName(src.uri, src.title || hostname);
-        const faviconUrl = `https://www.google.com/s2/favicons?domain=${hostname}&sz=64`;
-        
-        return (
-          <a
-            key={idx}
-            href={src.uri}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="snap-start flex flex-col bg-slate-950/45 border border-slate-800/80 rounded-2xl w-[220px] min-w-[220px] h-[155px] hover:bg-slate-900/60 hover:border-slate-700/80 transition-all shadow-md shrink-0 text-white overflow-hidden group"
-          >
-            {/* Top Thumbnail Image */}
-            {src.thumbnail ? (
-              <div className="h-[75px] w-full overflow-hidden bg-slate-900 relative">
-                <img 
-                  src={src.thumbnail} 
-                  alt="" 
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
-              </div>
-            ) : null}
-            
-            {/* Card Content Area */}
-            <div className="p-3 flex-1 flex flex-col justify-between min-w-0">
-              {/* Site logo + name */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <img
-                  src={faviconUrl}
-                  alt=""
-                  className="h-3.5 w-3.5 object-contain rounded-full bg-slate-800 p-0.5"
-                  onError={(e) => { e.currentTarget.src = "https://www.google.com/s2/favicons?domain=wikipedia.org&sz=64"; }}
-                />
-                <span className="text-[10px] font-bold text-slate-400 tracking-wide truncate">{cleanName}</span>
-              </div>
-              
-              {/* Title */}
-              <h4 className="text-xs font-bold text-slate-105 line-clamp-2 leading-snug hover:text-blue-400 transition-colors mt-1.5 flex-1">
-                {src.title}
-              </h4>
-              
-              {/* Date */}
-              <div className="text-[9px] font-bold text-slate-500 mt-1 shrink-0">
-                Today
-              </div>
-            </div>
-          </a>
-        );
-      })}
-    </div>
-  );
 }
 
 const preprocessMarkdown = (content: string, sources?: ChatMessage['sources']): string => {
@@ -2207,7 +2144,6 @@ class AIChatBackgroundManager {
     const lastMsg = messagesToSent[messagesToSent.length - 1].content;
     const hasImages = filePayloads && filePayloads.length > 0;
     const useInternet = selectedSettings?.internet ?? true;
-    const useAI = selectedSettings?.ai ?? true;
     const useVerify = selectedSettings?.verify ?? true;
     const isImageRequest = !hasImages && /generate.*image|create.*image|draw\b|make.*image|picture.*of|image.*of|create.*picture|make.*picture|generate.*picture|imagin.*image|imagine.*image|imagine\b/i.test(lastMsg);
 
@@ -2941,23 +2877,6 @@ Uploaded: ${v.uploadedAt}
       let crawlContext = "";
       try {
         const lowerMsg = searchQuery.toLowerCase();
-        const isCrawlIntent = lowerMsg.includes("crawl") || 
-                              lowerMsg.includes("fetch data") || 
-                              lowerMsg.includes("scrape") || 
-                              lowerMsg.includes("go to the website") || 
-                              lowerMsg.includes("go to this website") ||
-                              lowerMsg.includes("go to website") ||
-                              lowerMsg.includes("visit the website") || 
-                              lowerMsg.includes("visit this website") ||
-                              lowerMsg.includes("visit website") ||
-                              lowerMsg.includes("look at this website") || 
-                              lowerMsg.includes("look at the website") ||
-                              lowerMsg.includes("take a look of this website") ||
-                              lowerMsg.includes("take a look at this website") ||
-                              lowerMsg.includes("analyze the website") ||
-                              lowerMsg.includes("analyze this website") ||
-                              lowerMsg.includes("read the content") ||
-                              lowerMsg.includes("website content");
 
         const explicitUrlRegex = /(https?:\/\/[^\s]+)/gi;
         let urlsToCrawl: string[] = [];
@@ -3612,7 +3531,7 @@ export default function AIChatInterface({ onBack }: { onBack?: () => void }) {
   };
 
   // Force update helper when background AI updates localStorage
-  const [activeJobsCount, setActiveJobsCount] = useState(0);
+  const [, setActiveJobsCount] = useState(0);
   useEffect(() => {
     const unsubscribe = aiChatBackgroundManager.subscribe(() => {
       const raw = localStorage.getItem("jee_ai_chats");
@@ -3639,13 +3558,11 @@ export default function AIChatInterface({ onBack }: { onBack?: () => void }) {
   const [imageToEdit, setImageToEdit] = useState<AttachedFile | null>(null);
   const [fullScreenImage, setFullScreenImage] = useState<string | null>(null);
   const [chatMode, setChatMode] = useState<"academic" | "non_academic">("academic");
-  const [showManualGrapher, setShowManualGrapher] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [exportingImage, setExportingImage] = useState(false);
   const [editingMessageIdx, setEditingMessageIdx] = useState<number | null>(null);
   const [editingMessageText, setEditingMessageText] = useState("");
   const [likedMsgs, setLikedMsgs] = useState<Record<number, 'like' | 'dislike'>>({});
@@ -3806,8 +3723,6 @@ Here is the raw transcription:
     const element = document.getElementById("chat-capture-area");
     if (!element) return;
     
-    setExportingImage(true);
-    
     const currentSession = sessions.find(s => s.id === activeSessionId);
     const title = currentSession ? currentSession.title.toLowerCase().replace(/\s+/g, "_") : "chat";
     const filename = `chat_export_${title}.png`;
@@ -3829,7 +3744,6 @@ Here is the raw transcription:
       } catch (pickerErr: any) {
         // If the user cancelled, abort the operation without rendering
         if (pickerErr.name === 'AbortError') {
-          setExportingImage(false);
           return;
         }
         console.warn("showSaveFilePicker failed or was rejected, falling back to legacy download:", pickerErr);
@@ -3894,8 +3808,6 @@ Here is the raw transcription:
       document.body.removeChild(link);
     } catch (err) {
       console.error("Failed to export chat as image:", err);
-    } finally {
-      setExportingImage(false);
     }
   };
 
@@ -4013,10 +3925,6 @@ Here is the raw transcription:
         }
         return { ...s, messages: newMessages, updatedAt: Date.now() };
     }));
-  };
-
-  const autoGenerateTitle = async (sessionId: string, chatHistory: ChatMessage[]) => {
-    aiChatBackgroundManager.autoGenerateTitle(sessionId, chatHistory);
   };
 
   const fetchAIResponse = async (sessionId: string, messagesToSent: ChatMessage[], filePayloads?: any[]) => {

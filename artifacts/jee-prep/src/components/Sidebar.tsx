@@ -1,4 +1,4 @@
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { useAppContext } from "@/context/AppContext";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,18 +13,14 @@ import {
   Video,
   Bookmark,
   X,
-  Menu,
   Headphones,
   User,
-  PenTool,
   Lock,
   Shield,
   ShieldAlert,
   BrainCircuit,
   ChevronUp,
   ChevronDown,
-  Search,
-  HelpCircle,
   Layers
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,7 +28,6 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { idbGet } from "@/lib/idb";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
-import { Input } from "@/components/ui/input";
 import { useLockdown } from "@/context/LockdownContext";
 import { preloadRoute } from "@/App";
 
@@ -244,7 +239,7 @@ export function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [location, navigate] = useLocation();
-  const { theme, toggleTheme, logout, selectedGoal } = useAppContext();
+  const { theme, toggleTheme, selectedGoal } = useAppContext();
   const [collapsed, setCollapsed] = useState(false);
   const { isActive: isLockdownActive } = useLockdown();
   const { storageMode } = useWorkspaceContext();

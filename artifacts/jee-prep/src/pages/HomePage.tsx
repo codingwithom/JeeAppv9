@@ -21,7 +21,6 @@ import {
   FileText,
   CalendarDays,
   Target,
-  ArrowUpRight,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -252,7 +251,7 @@ const revealItem = (delay: number) => ({
 });
 
 export default function HomePage() {
-  const { user, selectedGoal } = useAppContext();
+  const { user } = useAppContext();
   const [, navigate] = useLocation();
 
   const hour = new Date().getHours();

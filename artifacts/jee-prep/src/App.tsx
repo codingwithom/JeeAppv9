@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -39,7 +39,7 @@ export const QuestionsPage = eagerLazy(() => import("@/pages/QuestionsPage"));
 export const OthersPage = eagerLazy(() => import("@/pages/OthersPage"));
 export const AmbientMixer = eagerLazy(() => import("@/components/AmbientMixer").then(m => ({ default: m.AmbientMixer })));
 
-export const ROUTE_PRELOADERS: Record<string, () => void> = {
+const ROUTE_PRELOADERS: Record<string, () => void> = {
   "/": () => HomePage.preload(),
   "/admin": () => AdminPage.preload(),
   "/others": () => OthersPage.preload(),
@@ -62,17 +62,6 @@ export function preloadRoute(path: string) {
       OthersPage.preload();
     }
   } catch (e) {}
-}
-
-export function preloadAllRoutes() {
-  const pages = [AdminPage, OthersPage, QuizPage, QuestionsPage, HomePage, CalendarPage, MusicPage, PDFPage, VideoPage, SavesPage, AmbientMixer];
-  let delay = 50;
-  pages.forEach((p) => {
-    setTimeout(() => {
-      p.preload?.().catch(() => {});
-    }, delay);
-    delay += 50;
-  });
 }
 
 // Preload only key secondary routes gently when browser is idle (avoids saturating startup bandwidth)
@@ -102,16 +91,13 @@ import {
   Video, 
   Shield, 
   Bookmark, 
-  X, 
   Headphones, 
-  Trees, 
-  PenTool, 
   BrainCircuit, 
   HelpCircle,
   Layers,
   Flame
 } from "lucide-react";
-import { idbGetAllKeys, idbGet, idbSet } from "@/lib/idb";
+import { idbGetAllKeys, idbGet } from "@/lib/idb";
 
 const queryClient = new QueryClient();
 

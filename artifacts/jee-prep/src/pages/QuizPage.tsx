@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import AIEngin from "./AIEngin";
 import { fetchOpenRouterChatWithFailover, hasOpenRouterApiKey, getModelsForCategory } from "@/utils/openrouter";
@@ -17,8 +17,6 @@ import {
   Trophy,
   Target,
   ArrowRight,
-  Plus,
-  Minus,
   Zap,
   Search,
   Trash2,
@@ -30,12 +28,6 @@ import {
   ChevronRight,
   Square,
   Eye,
-  Key,
-  ShieldCheck,
-  Timer,
-  CheckCircle2,
-  XCircle,
-  Clock,
   Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -98,13 +90,6 @@ interface SubjectPlan {
   count: number;
   difficulty: "Easy" | "Medium" | "Hard" | "Mixed";
 }
-
-const MODELS = [
-  { id: "qwen/qwen-2.5-coder-32b-instruct", name: "Qwen 2.5 Coder 32B (JSON Precision)", desc: "Best for structured JSON output and strict format adherence." },
-  { id: "meta-llama/llama-3.3-70b-instruct", name: "Llama 3.3 70B Instruct (Balanced)", desc: "Excellent, highly optimized model that balances reasoning depth with efficiency." },
-  { id: "nousresearch/hermes-3-llama-3.1-405b", name: "Hermes 3 Llama 3.1 405B (Deep Reasoning)", desc: "Most powerful model. Best for deep, multi-concept physics/chemistry problems." },
-  { id: "google/gemma-4-31b-it", name: "Gemma 4 31B IT (Scientific/Math)", desc: "Specifically optimized for scientific knowledge and complex academic-level problems." }
-];
 
 // ─── Custom Shapes for JEE Question Palette ──────────────────────────────
 const AnsweredShape = ({ children }: { children: React.ReactNode }) => (
@@ -406,7 +391,7 @@ class QuizGeneratorManager {
     brief: string;
     subjectsList: string[];
   }) {
-    const { sources, difficulty, finalQuestionCount, readMediaAsArrayBuffer, availablePdfs, availableVideos, model, useFree, brief, subjectsList } = params;
+    const { sources, difficulty, finalQuestionCount, readMediaAsArrayBuffer, availablePdfs, availableVideos, brief, subjectsList } = params;
 
     if (!hasOpenRouterApiKey()) {
       alert("Please set your OpenRouter API Key first in the Engine Settings or Admin Panel!");
@@ -504,7 +489,7 @@ class QuizGeneratorManager {
 
       // Determine total number of batches to slice the context
       let totalBatches = 0;
-      for (const [subj, plan] of Object.entries(subjectPlans)) {
+      for (const plan of Object.values(subjectPlans)) {
          if (plan.count <= 0) continue;
          totalBatches += Math.ceil(plan.count / 5);
       }

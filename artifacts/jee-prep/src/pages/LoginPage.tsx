@@ -3,7 +3,7 @@ import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Lock, User, Chrome, Phone, Calendar, Key, Eye, EyeOff, Trees, ShieldCheck, AlertCircle, X } from "lucide-react";
+import { Lock, User, Chrome, Phone, Calendar, Key, Eye, EyeOff, ShieldCheck, AlertCircle, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { auth, db, googleProvider } from "@/lib/firebase";
 import { signInWithPopup, verifyPasswordResetCode, confirmPasswordReset } from "firebase/auth";

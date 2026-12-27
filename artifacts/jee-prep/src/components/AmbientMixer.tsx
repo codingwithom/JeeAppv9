@@ -2,9 +2,8 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CloudRain, Coffee, Flame, Wind, Maximize, Minimize, Volume2, Droplets, Waves, Trees, Moon, CloudLightning, Train, Radio, Library, Search, X, Upload, Music, Trash2, Globe, Loader2, Play, Pause } from "lucide-react";
+import { CloudRain, Coffee, Flame, Wind, Volume2, Droplets, Waves, Trees, Moon, CloudLightning, Train, Radio, Library, Search, X, Upload, Music, Trash2, Globe, Loader2, Play, Pause } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useAppContext } from "@/context/AppContext";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 
@@ -32,7 +31,6 @@ const DEFAULT_TRACKS: Track[] = [
 ];
 
 export function AmbientMixer() {
-  const { theme } = useAppContext();
   const { writeMedia, readMediaAsBlob, deleteMedia } = useWorkspaceContext();
   
   const [customTracks, setCustomTracks] = useLocalStorage<Track[]>("jee_ambient_custom_tracks", []);
@@ -55,7 +53,6 @@ export function AmbientMixer() {
   const [isSearchingOnline, setIsSearchingOnline] = useState(false);
   const [onlineError, setOnlineError] = useState("");
   const [resolvingId, setResolvingId] = useState<string | null>(null);
-  const [onlineSource] = useState<"mixkit" | "archive">("archive");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -384,18 +381,6 @@ export function AmbientMixer() {
       const newTrack: Track = { id, name: result.title, src: result.url, color: "text-blue-500", isCustom: true, icon: undefined };
       setCustomTracks(prev => [newTrack, ...prev]);
       setActiveTrackIds(prev => [id, ...prev]);
-    }
-  };
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(console.error);
-      setIsFullscreen(true);
-    } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen();
-        setIsFullscreen(false);
-      }
     }
   };
 

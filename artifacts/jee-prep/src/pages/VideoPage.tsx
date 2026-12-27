@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
-import { idbSet, idbGet, idbDelete } from "@/lib/idb";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { useVideoContext, VideoMiniState } from "@/context/VideoContext";
@@ -22,9 +21,7 @@ import {
   Pencil,
   FolderPlus,
   FilePlus,
-  Link as LinkIcon,
   Mic,
-  Image as ImageIcon,
   Clock,
   Gauge,
   Minimize2,
@@ -33,16 +30,11 @@ import {
   FileVideo,
   Youtube,
   Globe,
-  Bookmark,
   Check,
   StickyNote,
   SkipBack,
   SkipForward,
-  MicOff,
-  Square,
-  Palette,
   Camera,
-  RefreshCw,
   Search,
   Loader2,
   MoreVertical,
@@ -56,7 +48,6 @@ import {
   ArrowLeft,
   LayoutGrid,
   ListTree,
-  Layers,
   Copy,
   FolderInput,
   ClipboardPaste,
@@ -83,6 +74,12 @@ interface PlaylistVideoItem {
   title: string;
   thumbnail?: string;
   duration?: number;
+}
+
+interface VideoChapter {
+  title: string;
+  timeSec: number;
+  timeLabel: string;
 }
 
 interface VideoLeafData {
@@ -1567,21 +1564,28 @@ export default function VideoPage() {
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
-  const [addBlockOpen, setAddBlockOpen] = useState(false);
   const [recordingTargetBlockId, setRecordingTargetBlockId] = useState<
     string | null
   >(null);
   const [screenshotTargetBlockId, setScreenshotTargetBlockId] = useState<
     string | null
   >(null);
-  const [imageTargetBlockId, setImageTargetBlockId] = useState<string | null>(
-    null,
-  );
   const [newNoteText, setNewNoteText] = useState("");
   const [showYouTubeSearch, setShowYouTubeSearch] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showAB, setShowAB] = useState(false);
   const [showPlaylistPanel, setShowPlaylistPanel] = useState(false);
+  const [showChaptersPanel, setShowChaptersPanel] = useState(false);
+  const [chaptersLoading, setChaptersLoading] = useState(false);
+  const [customChaptersMap, setCustomChaptersMap] = useLocalStorage<Record<string, VideoChapter[]>>(
+    "vid_chapters_v1",
+    {}
+  );
+  const [fetchedChaptersMap, setFetchedChaptersMap] = useState<Record<string, VideoChapter[]>>({});
+  const [hoverSeekInfo, setHoverSeekInfo] = useState<{ pct: number; timeSec: number; chapter?: string } | null>(null);
+  const [showPasteChapters, setShowPasteChapters] = useState(false);
+  const [pasteChaptersText, setPasteChaptersText] = useState("");
+  const [newChapterTitle, setNewChapterTitle] = useState("");
   const [activePlaylistVideoId, setActivePlaylistVideoId] = useState<string | null>(null);
   const [playlistLoading, setPlaylistLoading] = useState(false);
   const [editingPlaylistVidId, setEditingPlaylistVidId] = useState<string | null>(null);
@@ -1601,16 +1605,6 @@ export default function VideoPage() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const miniRef = useRef<HTMLDivElement>(null);
-  const miniDragRef = useRef({
-    active: false,
-    startX: 0,
-    startY: 0,
-    posX: 0,
-    posY: 0,
-  });
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const blockImageInputRef = useRef<HTMLInputElement>(null);
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const fsContainerRef = useRef<HTMLDivElement>(null);
   const volumeObjRef = useRef(volume);
@@ -1736,6 +1730,103 @@ export default function VideoPage() {
   const activeNotesKey = activeLeafId
     ? (effectivePlaylistVideoId ? `${activeLeafId}::yt::${effectivePlaylistVideoId}` : activeLeafId)
     : null;
+
+  const activeYtChapterId =
+    videoType === "youtube"
+      ? (effectivePlaylistVideoId || getYouTubeId(activeLeafInfo?.video?.url ?? "") || getYouTubeId(videoSrc ?? ""))
+      : null;
+
+  const chapterStorageKey = activeYtChapterId
+    ? `yt:${activeYtChapterId}`
+    : (activeLeafId ? `leaf:${activeLeafId}` : null);
+
+  // Auto-fetch YouTube chapters/timestamps whenever a YouTube video (single or playlist item) is active
+  useEffect(() => {
+    if (!activeYtChapterId || !chapterStorageKey) return;
+    if (customChaptersMap[chapterStorageKey] || fetchedChaptersMap[chapterStorageKey]) return;
+
+    let cancelled = false;
+    setChaptersLoading(true);
+    fetch(`/api/yt-chapters?videoId=${encodeURIComponent(activeYtChapterId)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        const list: VideoChapter[] = Array.isArray(data?.chapters) ? data.chapters : [];
+        setFetchedChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: list }));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFetchedChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: [] }));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setChaptersLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeYtChapterId, chapterStorageKey, customChaptersMap, fetchedChaptersMap]);
+
+  const activeChapters: VideoChapter[] = useMemo(() => {
+    if (!chapterStorageKey) return [];
+    const custom = customChaptersMap[chapterStorageKey];
+    const fetched = fetchedChaptersMap[chapterStorageKey];
+    const raw = custom && custom.length > 0 ? custom : (fetched || []);
+    return [...raw].sort((a, b) => a.timeSec - b.timeSec);
+  }, [chapterStorageKey, customChaptersMap, fetchedChaptersMap]);
+
+  const currentChapter = useMemo(() => {
+    if (activeChapters.length === 0) return null;
+    let current = activeChapters[0];
+    for (const ch of activeChapters) {
+      if (ch.timeSec <= currentTime + 0.5) current = ch;
+      else break;
+    }
+    return current;
+  }, [activeChapters, currentTime]);
+
+  // Hide Chapters drawer automatically when switching to a video without timestamps
+  useEffect(() => {
+    if (!chaptersLoading && activeChapters.length === 0 && showChaptersPanel) {
+      setShowChaptersPanel(false);
+    }
+  }, [chaptersLoading, activeChapters.length, showChaptersPanel]);
+
+  const handleSavePastedChapters = () => {
+    if (!chapterStorageKey) return;
+    const parsed: VideoChapter[] = [];
+    const seen = new Set<number>();
+    for (const line of pasteChaptersText.split(/\r?\n/)) {
+      const m = line.match(/(?:^|[\s([\-•*])((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[\s)\]\-–—:|]+)(.+)$/);
+      if (!m) continue;
+      const parts = m[1].split(":").map(Number);
+      const timeSec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+      const title = m[2].replace(/^[\s\-–—:|]+/, "").trim();
+      if (title && !seen.has(timeSec)) {
+        seen.add(timeSec);
+        parsed.push({ title, timeSec, timeLabel: formatTime(timeSec) });
+      }
+    }
+    if (parsed.length > 0) {
+      const merged = [...activeChapters.filter((c) => !seen.has(c.timeSec)), ...parsed].sort((a, b) => a.timeSec - b.timeSec);
+      setCustomChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: merged }));
+    }
+    setPasteChaptersText("");
+    setShowPasteChapters(false);
+  };
+
+  const handleAddCurrentTimestampChapter = () => {
+    if (!chapterStorageKey) return;
+    const timeSec = Math.max(0, Math.floor(currentTime));
+    const title = newChapterTitle.trim() || `Chapter at ${formatTime(timeSec)}`;
+    const next = [
+      ...activeChapters.filter((c) => c.timeSec !== timeSec),
+      { title, timeSec, timeLabel: formatTime(timeSec) },
+    ].sort((a, b) => a.timeSec - b.timeSec);
+    setCustomChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: next }));
+    setNewChapterTitle("");
+  };
 
   const notes: NoteBlock[] =
     (activeNotesKey ? allNotes[activeNotesKey] : null) ?? [];
@@ -1903,22 +1994,6 @@ export default function VideoPage() {
     setShowPlaylistPanel(false);
     setActiveLeafId(target.subSubId ?? target.subId);
   };
-
-  // ── Find active leaf ──────────────────────────────────────────────────────
-  const findLeaf = useCallback(
-    (leafId: string) => {
-      for (const sec of sections) {
-        for (const sub of sec.subsections) {
-          if (sub.id === leafId) return { video: sub.video, name: sub.name };
-          for (const ss of sub.subsubsections) {
-            if (ss.id === leafId) return { video: ss.video, name: ss.name };
-          }
-        }
-      }
-      return null;
-    },
-    [sections],
-  );
 
   const findLeafTarget = useCallback(
     (leafId: string | null) => {
@@ -2472,12 +2547,6 @@ export default function VideoPage() {
       }
       videoCtx.activateMiniPlayer(state);
       setIsMiniPlayer(true);
-      const x = Math.max(20, window.innerWidth - 360);
-      const y = Math.max(20, window.innerHeight - 240);
-      miniDragRef.current.posX = x;
-      miniDragRef.current.posY = y;
-      if (miniRef.current)
-        miniRef.current.style.transform = `translate(${x}px, ${y}px)`;
     }
   }, [
     isMiniPlayer,
@@ -2550,52 +2619,6 @@ export default function VideoPage() {
     resetControlsTimer,
   ]);
 
-  // ── Mini player drag ──────────────────────────────────────────────────────
-  const onMiniPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (
-        (e.target as HTMLElement).closest("button") ||
-        (e.target as HTMLElement).closest("input")
-      )
-        return;
-      miniDragRef.current.active = true;
-      miniDragRef.current.startX = e.clientX - miniDragRef.current.posX;
-      miniDragRef.current.startY = e.clientY - miniDragRef.current.posY;
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      e.preventDefault();
-    },
-    [],
-  );
-
-  const onMiniPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!miniDragRef.current.active) return;
-      const x = Math.max(
-        0,
-        Math.min(
-          window.innerWidth - 320,
-          e.clientX - miniDragRef.current.startX,
-        ),
-      );
-      const y = Math.max(
-        0,
-        Math.min(
-          window.innerHeight - 200,
-          e.clientY - miniDragRef.current.startY,
-        ),
-      );
-      miniDragRef.current.posX = x;
-      miniDragRef.current.posY = y;
-      if (miniRef.current)
-        miniRef.current.style.transform = `translate(${x}px, ${y}px)`;
-    },
-    [],
-  );
-
-  const onMiniPointerUp = useCallback(() => {
-    miniDragRef.current.active = false;
-  }, []);
-
   // ── HTML5 video events ────────────────────────────────────────────────────
   useEffect(() => {
     const v = videoRef.current;
@@ -2623,62 +2646,6 @@ export default function VideoPage() {
   }, [videoSrc, videoType]);
 
   // ── Timeline block actions ────────────────────────────────────────────────
-  const addTimelineBlock = () => {
-    const ts =
-      videoType === "youtube" && ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === "function"
-        ? (ytPlayerRef.current.getCurrentTime() ?? currentTime)
-        : (videoRef.current?.currentTime ?? currentTime);
-    const block: NoteBlock = {
-      id: uuid(),
-      type: "timeline",
-      timestamp: ts,
-      text: "",
-      createdAt: Date.now(),
-    };
-    setNotes((prev) => [...prev, block]);
-    setEditingBlockId(block.id);
-    setEditingText("");
-    setAddBlockOpen(false);
-  };
-
-  const addTextBlock = () => {
-    const block: NoteBlock = {
-      id: uuid(),
-      type: "text",
-      text: "",
-      createdAt: Date.now(),
-    };
-    setNotes((prev) => [...prev, block]);
-    setEditingBlockId(block.id);
-    setEditingText("");
-    setAddBlockOpen(false);
-  };
-
-  const addImageToBlock = (blockId: string) => {
-    setImageTargetBlockId(blockId);
-    blockImageInputRef.current?.click();
-  };
-
-  const handleBlockImageFile = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeLeafId || !imageTargetBlockId) return;
-    e.target.value = "";
-    const key = `vid_img_${activeLeafId}_${Date.now()}`;
-    await writeMedia(key, file);
-    const url = URL.createObjectURL(file);
-    setMediaUrls((prev) => ({ ...prev, [key]: url }));
-    setNotes((prev) =>
-      prev.map((b) =>
-        b.id === imageTargetBlockId
-          ? { ...b, imageKey: key, imageName: file.name }
-          : b,
-      ),
-    );
-    setImageTargetBlockId(null);
-  };
-
   const startRecordingForBlock = async (blockId: string) => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -3354,129 +3321,6 @@ export default function VideoPage() {
         </motion.div>
       )}
     </AnimatePresence>
-  );
-
-  // ─── Shared Controls Render ───────────────────────────────────────────────
-  const renderControls = (compact = false) => (
-    <div className={cn("space-y-2", compact ? "p-2" : "px-4 py-3")}>
-      {/* Progress bar */}
-      {showAB && !compact ? (
-        <div className="flex items-center gap-2 pb-1">
-          <span className={cn("text-[10px] font-bold", isFullscreen ? "text-primary" : "text-primary")}>A</span>
-          <DualRangeSlider 
-            duration={duration} 
-            currentTime={currentTime} 
-            value={loopAB || [0, duration]} 
-            onChange={setLoopAB} 
-            onSeekPreview={(t) => {
-              handleSeek(t);
-              if (!isPlaying && !forcedPlayRef.current) { forcedPlayRef.current = true; handlePlayPause(); setTimeout(() => forcedPlayRef.current = false, 500); }
-            }} 
-          />
-          <span className={cn("text-[10px] font-bold", isFullscreen ? "text-primary" : "text-primary")}>B</span>
-        </div>
-      ) : (
-        <div
-          className="relative group cursor-pointer"
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            handleSeek(((e.clientX - rect.left) / rect.width) * duration);
-          }}
-        >
-          <div className="h-1.5 bg-muted/60 rounded-full overflow-hidden group-hover:h-2.5 transition-all">
-            <div
-              className="h-full bg-primary rounded-full"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      )}
-      {/* Controls row */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => handleSeekRelative(-10)}
-          className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 transition-colors"
-          title="Back 10s"
-        >
-          <SkipBack className="h-3.5 w-3.5" />
-        </button>
-        <button
-          onClick={handlePlayPause}
-          className="p-2 bg-primary hover:bg-primary/80 rounded-xl text-primary-foreground transition-colors"
-        >
-          {isPlaying ? (
-            <Pause className="h-4 w-4" />
-          ) : (
-            <Play className="h-4 w-4" />
-          )}
-        </button>
-        <button
-          onClick={() => handleSeekRelative(10)}
-          className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 transition-colors"
-          title="Forward 10s"
-        >
-          <SkipForward className="h-3.5 w-3.5" />
-        </button>
-        <span className="text-xs text-white/70 tabular-nums ml-1">
-          {formatTime(currentTime)} / {formatTime(duration)}
-        </span>
-        <div className="flex-1" />
-        <button
-          onClick={handleMute}
-          className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 transition-colors"
-        >
-          {muted || volume === 0 ? (
-            <VolumeX className="h-3.5 w-3.5" />
-          ) : volume < 0.5 ? (
-            <Volume1 className="h-3.5 w-3.5" />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5" />
-          )}
-        </button>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.02"
-          value={muted ? 0 : volume}
-          onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-          className="w-16 accent-primary"
-        />
-        <button
-          onClick={() => setShowSpeedPopup((p) => !p)}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-white/10 text-white/80 hover:bg-white/20 border border-white/20 transition-colors"
-        >
-          <Gauge className="h-3 w-3" />
-          {speed.toFixed(2)}x
-        </button>
-        {!compact && (
-          <>
-            <button
-              onClick={handleMiniPlayer}
-              className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 transition-colors"
-              title="Mini Player (I)"
-            >
-              <Minimize2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={toggleFullscreen}
-              className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 transition-colors"
-              title="Fullscreen (F)"
-            >
-              <Maximize className="h-3.5 w-3.5" />
-            </button>
-          </>
-        )}
-        {compact && (
-          <button
-            onClick={toggleFullscreen}
-            className="p-1.5 hover:bg-white/10 rounded-lg text-white/80 transition-colors"
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-    </div>
   );
 
   // ─── Notes panel content ──────────────────────────────────────────────────
@@ -4806,6 +4650,126 @@ export default function VideoPage() {
                 )}
               </AnimatePresence>
 
+              {/* LEFT SIDE Chapters / Timestamps Drawer (YouTube-style) */}
+              <AnimatePresence>
+                {showChaptersPanel && activeChapters.length > 0 && !isMiniPlayer && (
+                  <motion.div
+                    initial={{ opacity: 0, x: -16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    transition={{ duration: 0.16 }}
+                    className="border-r border-border bg-card/75 flex flex-col overflow-hidden shrink-0 w-full lg:w-80 h-[40vh] lg:h-auto lg:rounded-lg"
+                  >
+                    <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-border shrink-0">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                          <Clock className="h-4 w-4 text-primary shrink-0" />
+                          <span>Chapters &amp; Timestamps</span>
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {chaptersLoading
+                            ? "Loading YouTube chapters..."
+                            : `${activeChapters.length} timestamp${activeChapters.length === 1 ? "" : "s"} · Click to jump`}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => setShowPasteChapters((p) => !p)}
+                          className="px-2 py-1 rounded-md text-[10px] font-semibold bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+                          title="Paste description timestamps"
+                        >
+                          {showPasteChapters ? "Cancel" : "Paste"}
+                        </button>
+                        <button
+                          onClick={() => setShowChaptersPanel(false)}
+                          className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+                          title="Close chapters"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {showPasteChapters && (
+                      <div className="p-2.5 border-b border-border bg-muted/30 space-y-2 shrink-0">
+                        <textarea
+                          value={pasteChaptersText}
+                          onChange={(e) => setPasteChaptersText(e.target.value)}
+                          placeholder={"Paste YouTube timestamps, e.g.\n0:00 Intro\n12:30 Basic Concepts\n45:10 PYQs"}
+                          rows={4}
+                          className="w-full text-xs bg-background border border-border rounded-lg p-2 outline-none focus:border-primary resize-none"
+                        />
+                        <Button size="sm" onClick={handleSavePastedChapters} className="w-full h-7 text-xs">
+                          Save Chapters
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Quick add timestamp at current playback position */}
+                    <div className="p-2 border-b border-border/60 flex items-center gap-1.5 shrink-0">
+                      <input
+                        value={newChapterTitle}
+                        onChange={(e) => setNewChapterTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleAddCurrentTimestampChapter();
+                        }}
+                        placeholder={`Add @ ${formatTime(currentTime)}...`}
+                        className="flex-1 text-xs bg-background border border-border rounded-lg px-2.5 py-1.5 outline-none focus:border-primary"
+                      />
+                      <Button size="sm" variant="outline" onClick={handleAddCurrentTimestampChapter} className="h-7 px-2 text-xs shrink-0">
+                        <Plus className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                      {chaptersLoading && (
+                        <div className="flex items-center justify-center py-8 text-xs text-muted-foreground gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                          <span>Extracting timestamps...</span>
+                        </div>
+                      )}
+                      {!chaptersLoading && activeChapters.length === 0 && (
+                        <div className="text-center py-8 px-3 text-xs text-muted-foreground space-y-2">
+                          <p>No timestamps found for this video.</p>
+                          <p className="text-[11px] opacity-80">Add a timestamp above or paste a YouTube description.</p>
+                        </div>
+                      )}
+                      {activeChapters.map((ch, idx) => {
+                        const isActive = currentChapter?.timeSec === ch.timeSec;
+                        return (
+                          <button
+                            key={`${ch.timeSec}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              handleSeek(ch.timeSec);
+                              if (!isPlaying) handlePlayPause();
+                            }}
+                            className={cn(
+                              "w-full text-left flex items-center gap-2.5 p-2 rounded-xl border transition-all cursor-pointer",
+                              isActive
+                                ? "bg-primary/12 border-primary/40 text-foreground"
+                                : "bg-card/50 border-border/40 hover:bg-accent/60 text-foreground/90"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "px-1.5 py-0.5 rounded font-mono text-[11px] font-bold shrink-0",
+                                isActive ? "bg-primary text-primary-foreground" : "bg-primary/12 text-primary"
+                              )}
+                            >
+                              {ch.timeLabel}
+                            </span>
+                            <span className={cn("text-xs font-medium line-clamp-2 flex-1", isActive && "font-semibold text-primary")}>
+                              {ch.title}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               {/* Video + Controls column */}
               <div className="flex-1 flex flex-col overflow-hidden rounded-none lg:rounded-lg bg-black">
                 {/* Video container with fullscreen support */}
@@ -5018,22 +4982,54 @@ export default function VideoPage() {
                               </div>
                             ) : (
                               <div
-                                className="relative group cursor-pointer"
+                                className="relative group cursor-pointer py-1"
+                                onMouseMove={(e) => {
+                                  if (!duration) return;
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                  const hoverSec = pct * duration;
+                                  let chTitle: string | undefined;
+                                  for (const ch of activeChapters) {
+                                    if (ch.timeSec <= hoverSec) chTitle = ch.title;
+                                    else break;
+                                  }
+                                  setHoverSeekInfo({ pct: pct * 100, timeSec: hoverSec, chapter: chTitle });
+                                }}
+                                onMouseLeave={() => setHoverSeekInfo(null)}
                                 onClick={(e) => {
-                                  const rect =
-                                    e.currentTarget.getBoundingClientRect();
-                                  handleSeek(
-                                    ((e.clientX - rect.left) / rect.width) *
-                                      duration,
-                                  );
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  handleSeek(((e.clientX - rect.left) / rect.width) * duration);
                                   resetControlsTimer();
                                 }}
                               >
-                                <div className={cn("h-1.5 rounded-full overflow-hidden group-hover:h-2.5 transition-all", isFullscreen ? "bg-white/20" : "bg-primary/20")}>
+                                {hoverSeekInfo && (
+                                  <div
+                                    className="pointer-events-none absolute -top-8 -translate-x-1/2 px-2 py-0.5 rounded-md bg-slate-950/95 text-white text-[10px] font-medium whitespace-nowrap shadow-lg border border-white/15 z-30"
+                                    style={{ left: `${Math.min(92, Math.max(8, hoverSeekInfo.pct))}%` }}
+                                  >
+                                    <span className="font-mono font-bold text-primary-foreground">{formatTime(hoverSeekInfo.timeSec)}</span>
+                                    {hoverSeekInfo.chapter ? ` · ${hoverSeekInfo.chapter}` : ""}
+                                  </div>
+                                )}
+                                <div className={cn("relative h-1.5 rounded-full overflow-hidden group-hover:h-2.5 transition-all", isFullscreen ? "bg-white/20" : "bg-primary/20")}>
                                   <div
                                     className="h-full bg-primary rounded-full"
                                     style={{ width: `${progress}%` }}
                                   />
+                                  {/* YouTube-style chapter tick markers */}
+                                  {duration > 0 &&
+                                    activeChapters.map((ch, idx) => {
+                                      if (ch.timeSec <= 0 || ch.timeSec >= duration) return null;
+                                      const leftPct = (ch.timeSec / duration) * 100;
+                                      return (
+                                        <span
+                                          key={`${ch.timeSec}-${idx}`}
+                                          title={`${ch.timeLabel} · ${ch.title}`}
+                                          className="absolute top-0 bottom-0 w-[2px] bg-black/75 dark:bg-white/80 z-10 pointer-events-none"
+                                          style={{ left: `${leftPct}%` }}
+                                        />
+                                      );
+                                    })}
                                 </div>
                               </div>
                             )}
@@ -5069,11 +5065,42 @@ export default function VideoPage() {
                               >
                                 <SkipForward className="h-3.5 w-3.5" />
                               </button>
-                              <span className={cn("text-xs tabular-nums", isFullscreen ? "text-white/70" : "text-muted-foreground")}>
+                              <span className={cn("text-xs tabular-nums shrink-0", isFullscreen ? "text-white/70" : "text-muted-foreground")}>
                                 {formatTime(currentTime)} /{" "}
                                 {formatTime(duration)}
                               </span>
+                              {activeChapters.length > 0 && currentChapter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowChaptersPanel((p) => !p)}
+                                  className={cn(
+                                    "hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium truncate max-w-[200px] transition-colors cursor-pointer",
+                                    isFullscreen
+                                      ? "bg-white/10 text-white/90 hover:bg-white/20"
+                                      : "bg-primary/10 text-primary hover:bg-primary/20"
+                                  )}
+                                  title={`Chapter: ${currentChapter.title} (Click to view all timestamps)`}
+                                >
+                                  <span className="truncate">• {currentChapter.title}</span>
+                                </button>
+                              )}
                               <div className="flex-1" />
+        {activeChapters.length > 0 && (
+          <button
+            onClick={() => setShowChaptersPanel((p) => !p)}
+            className={cn(
+              "p-1.5 rounded-lg transition-colors",
+              showChaptersPanel
+                ? "text-primary bg-primary/15"
+                : isFullscreen
+                  ? "text-white/80 hover:bg-white/10"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            )}
+            title={`Chapters & Timestamps (${activeChapters.length})`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+          </button>
+        )}
         {hasPlaylist && (
           <button
             onClick={() => setShowPlaylistPanel((p) => !p)}
@@ -5331,21 +5358,6 @@ export default function VideoPage() {
         )}
       </AnimatePresence>
 
-      {/* Hidden inputs */}
-      <input
-        ref={imageInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={() => {}}
-      />
-      <input
-        ref={blockImageInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleBlockImageFile}
-      />
       <FloatingContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
       <DestinationPickerModal
         open={!!moveTarget}

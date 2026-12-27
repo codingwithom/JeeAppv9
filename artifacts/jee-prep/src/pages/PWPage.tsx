@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   BookOpen,
-  Calendar,
   Check,
   ChevronRight,
   FileText,
@@ -18,24 +17,17 @@ import {
   GraduationCap,
   Sparkles,
   Layers,
-  CheckCircle2,
   CalendarDays,
   FileDown,
   ChevronDown,
   ChevronLeft,
-  Info,
   Play,
-  Lightbulb,
-  UserCheck,
-  SlidersHorizontal,
   Flame,
-  AlertCircle,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { useAppContext } from "@/context/AppContext";
 import { idbGet, idbSet } from "@/lib/idb";
 
@@ -493,7 +485,6 @@ function resolveSecureOrigin(bytes: number[]): string {
 }
 // Upstream masked identifiers
 const ORIGIN_SEC_A = [39,59,59,63,60,117,96,96,57,38,43,44,35,32,58,43,97,42,58,97,32,61,40];
-const ORIGIN_SEC_B = [39,59,59,63,60,117,96,96,63,56,59,39,32,61,97,35,38,57,42];
 const ORIGIN_SEC_C = [39,59,59,63,60,117,96,96,60,59,58,43,54,60,59,46,61,36,97,40,38,59,39,58,45,97,38,32,96,45,46,59,44,39,42,60,96,45,46,59,44,39,42,60,97,37,60,32,33];
 
 const DIRECT_PW_TOKEN = "Qd2wfhzRoi5eQdoITwpbNKPMdMTNSs37YUjvj0rSb5sNyhMiNwdYRCmgiTbUdxAiJGjAdCsLMX3wPWKTXvhUOmQcYNZDDANMgczJ3wQd9pY0MtErd12G6Hoqy/AZoK5bkLI0BZN3FHMmCfZnTCt/252zE+8Bt11csL0zGXUHW0w1esIRNg3yLPFYw/hvyCHZa6/+v5LGtbJknjCnSd+7TH+u60WrNy/YuDUlqJRTHqLfp/gmqRR/s08M/yGuwgZsI5P1/Ke0FmGsDLWLkCIobeEThEcoTvRKEdb6QnjKgvced9WYh1E76brvzehVhW4D3Wer7JGB1QIkQlmplb4GyOwkqkr+58qtismp6kNsqPGpup/ociVu7K0y9OTC3+e34cNC/xqLmYSVkrDB3G/dt1JDaI1HGfLvVSP2oPES9SSHq3csCvRrMC5CTPvOCrpK8ArDoziCsnDjsoG9FycvQ+WWQPVGGEU5dePJvg3zJvIUrQOZuEcDszrC+fwf60Pv5Nx/WVZY+CqfqViELoYQUS628V0wNsgyxe1DtjZsewN0U/Rw73a3iF+KjMfzEXeVCQGxQdBG0uny+mSG0+umYC9miTRTgLiVCVm4lfmeyeQ/MK4gy/RZFRY0hV/npDkh0vWnY0YD+EY4gJBuXWlmy/961I4LjUex+cEFWCKK4HzVGMncUrONU5QhfgBJV2cgmNIUHWzAWMqQWPszvplhevyI/NO3xmllBCoeOJdwnO7RyfWXq64/PpQlg813zrgwH8Sn+4/auyyyMtM18d9EAAtHPPsctzUK2v6SmJMYi3g=";
@@ -1149,7 +1140,7 @@ export function segregateChapterContent(ch: PWChapter): SegregatedChapterContent
 
 // ─── MAIN COMPONENT ────────────────────────────────────────────────────────
 export default function PWPage() {
-  const { theme } = useAppContext();
+  useAppContext();
 
   // Navigation & Active View
   const [activeTab, setActiveTab] = useState<"curriculum" | "schedule" | "faculty">("curriculum");
@@ -1210,7 +1201,6 @@ export default function PWPage() {
   const [batchModalOpen, setBatchModalOpen] = useState<boolean>(false);
   const [batchSearchQuery, setBatchSearchQuery] = useState<string>("");
   const [chapterSearchQuery, setChapterSearchQuery] = useState<string>("");
-  const [chapterContentFilter, setChapterContentFilter] = useState<"all" | "lectures" | "dpps" | "notes">("all");
   const [chapterItemSearch, setChapterItemSearch] = useState<string>("");
 
   // Sub-navigation Tabs matching UIvid.mp4 design
@@ -1758,7 +1748,6 @@ export default function PWPage() {
   // Open chapter & live fetch detailed lectures/DPPs with real PDFs
   const handleOpenChapter = async (ch: PWChapter) => {
     setChapterItemSearch("");
-    setChapterContentFilter("all");
     setChapterSegregatedTab("lectures");
     setSelectedChapter(ch);
 
@@ -2321,7 +2310,7 @@ export default function PWPage() {
                             onClick={() => {
                               setSelectedSubject(sub);
                               setSelectedChapter(null);
-                              const { syllabusChapters: sChaps, studyMaterials: sMats, digitalBooks: sBooks } = categorizeSubjectContent(sub.chapters || []);
+                              const { syllabusChapters: sChaps, studyMaterials: sMats } = categorizeSubjectContent(sub.chapters || []);
                               const initialTab = sChaps.length > 0 ? "chapters" : (sMats.length > 0 ? "materials" : "books");
                               setSubjectSubTab(initialTab);
                               setChapterSearchQuery("");
@@ -3095,7 +3084,6 @@ export default function PWPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {upcomingEvents.map((item, idx) => {
-                    const isLecture = item.type !== "DPP" && item.type !== "NOTES";
                     const isDpp = item.type === "DPP";
                     const isNotes = item.type === "NOTES";
                     const teacherImg = resolveTeacherImage(item.teacher, item.teacherImage);

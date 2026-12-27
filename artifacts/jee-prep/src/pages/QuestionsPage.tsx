@@ -1,33 +1,20 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
-  BookOpen, 
   ChevronRight, 
   ArrowLeft, 
-  CheckCircle2, 
-  XCircle, 
-  HelpCircle, 
   Search, 
-  Filter, 
   Calendar, 
-  Layers, 
   Sparkles, 
-  GraduationCap, 
   AlertCircle,
   FileQuestion,
-  RotateCcw,
-  Check,
   ChevronLeft,
-  Bookmark,
-  Share2,
-  Atom,
   Clock,
-  Award,
   X,
   ArrowRight,
   SlidersHorizontal
 } from "lucide-react";
-import { useAppContext, SelectedGoal } from "@/context/AppContext";
+import { useAppContext } from "@/context/AppContext";
 
 function stripHtmlToText(html: string): string {
   if (!html) return "";
@@ -42,7 +29,6 @@ function stripHtmlToText(html: string): string {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { RichMathContent } from "@/components/questions/RichMathContent";
 import { QuestionInteractiveArea } from "@/components/questions/QuestionInteractiveArea";
 import { useToast } from "@/hooks/use-toast";
 import { NtaCbtExamSimulator, isCbtEligible } from "@/components/questions/NtaCbtExamSimulator";
@@ -168,7 +154,7 @@ function scoreMatch(query: string, item: any): number {
 }
 
 export default function QuestionsPage() {
-  const { selectedGoal, selectGoal, setGoalSelectionOpen, theme } = useAppContext();
+  const { selectedGoal, selectGoal, setGoalSelectionOpen } = useAppContext();
   const { toast } = useToast();
 
   const [mode, setMode] = useState<Mode>("landing");
@@ -184,7 +170,6 @@ export default function QuestionsPage() {
   
   // Paper practice state
   const [selectedPaper, setSelectedPaper] = useState<any>(null);
-  const [paperQuestionsLoading, setPaperQuestionsLoading] = useState(false);
   const [paperSubjects, setPaperSubjects] = useState<any[]>([]);
   const [activeSubjectTab, setActiveSubjectTab] = useState<string>("Physics");
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number>(0);
@@ -196,7 +181,6 @@ export default function QuestionsPage() {
   const [chapterGroups, setChapterGroups] = useState<any[]>([]);
   const [allChapters, setAllChapters] = useState<any[]>([]);
   const [selectedChapter, setSelectedChapter] = useState<any>(null);
-  const [chapterQuestionsLoading, setChapterQuestionsLoading] = useState(false);
   const [chapterQuestionGroups, setChapterQuestionGroups] = useState<any[]>([]);
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>("all");
   const [currentChapterQIndex, setCurrentChapterQIndex] = useState<number>(0);
@@ -207,9 +191,6 @@ export default function QuestionsPage() {
   const [numericalInput, setNumericalInput] = useState<string>("");
   const [isChecked, setIsChecked] = useState<boolean>(false);
   const [isSolutionVisible, setIsSolutionVisible] = useState<boolean>(false);
-
-  // In-memory cache for loaded questions (0ms instant retrieval)
-  const chapterQuestionsCacheRef = useRef<Map<string, any>>(new Map());
 
   // Global Search State
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -462,7 +443,6 @@ export default function QuestionsPage() {
   const openPaperPractice = async (paper: any) => {
     setSelectedPaper(paper);
     setMode("paper_practice");
-    setPaperQuestionsLoading(true);
     resetAnswerState();
     setCurrentQuestionIndex(0);
     setActiveSubjectTab("Physics");
@@ -510,8 +490,6 @@ export default function QuestionsPage() {
     } catch (e) {
       console.error(e);
       toast({ title: "Paper Loading", description: "Loading questions...", variant: "default" });
-    } finally {
-      setPaperQuestionsLoading(false);
     }
   };
 
@@ -705,7 +683,6 @@ export default function QuestionsPage() {
   const openChapterPractice = async (chapter: any) => {
     setSelectedChapter(chapter);
     setMode("chapter_practice");
-    setChapterQuestionsLoading(true);
     setSelectedTypeFilter("all");
     setCurrentChapterQIndex(0);
     resetAnswerState();
@@ -735,8 +712,6 @@ export default function QuestionsPage() {
     } catch (e) {
       console.error(e);
       toast({ title: "Error loading chapter questions", description: "Could not load questions.", variant: "destructive" });
-    } finally {
-      setChapterQuestionsLoading(false);
     }
   };
 
@@ -1690,15 +1665,6 @@ export default function QuestionsPage() {
 
   // ─── 3. PAPER PRACTICE VIEW (Matches pw_004.png, pw_007.png, pw_010.png) ────
   if (mode === "paper_practice") {
-    const activeQFromList = currentPaperQuestions[currentQuestionIndex];
-    const qBody = activeQuestionData?.question?.en?.content || activeQuestionData?.content || activeQFromList?.content || "";
-    const options = activeQuestionData?.question?.en?.options || activeQuestionData?.options || activeQFromList?.options || [];
-    const correctOptions = activeQuestionData?.question?.en?.correct_options || activeQuestionData?.question?.en?.correctOptions || activeQuestionData?.correct_options || activeQFromList?.correct_options || [];
-    const explanation = activeQuestionData?.question?.en?.explanation || activeQuestionData?.explanation || activeQFromList?.explanation || "";
-    const marks = activeQuestionData?.marks || activeQFromList?.marks || 4;
-    const negMarks = activeQuestionData?.negMarks !== undefined ? activeQuestionData.negMarks : (activeQFromList?.negMarks !== undefined ? activeQFromList.negMarks : 1);
-    const qType = (activeQuestionData?.type || activeQFromList?.type) === "integer" ? "Numerical" : "MCQ (Single Correct Answer)";
-
     return (
       <div className="h-full flex flex-col bg-background overflow-hidden">
         {/* Top Header */}
@@ -2046,13 +2012,7 @@ export default function QuestionsPage() {
   // ─── 5. CHAPTER PRACTICE VIEW (Matches cw_002.png, cw_004.png, cw_006.png) ──
   if (mode === "chapter_practice") {
     const activeQ = chapterFlattenedQuestions[currentChapterQIndex] || null;
-    const qBody = activeQuestionData?.question?.en?.content || activeQuestionData?.content || activeQ?.question?.en?.content || activeQ?.content || "";
-    const options = activeQuestionData?.question?.en?.options || activeQuestionData?.options || activeQ?.question?.en?.options || activeQ?.options || [];
-    const correctOptions = activeQuestionData?.question?.en?.correct_options || activeQuestionData?.question?.en?.correctOptions || activeQuestionData?.correct_options || activeQ?.question?.en?.correct_options || activeQ?.correct_options || [];
-    const explanation = activeQuestionData?.question?.en?.explanation || activeQuestionData?.explanation || activeQ?.question?.en?.explanation || activeQ?.explanation || "";
     const paperBadge = formatPaperTitle(activeQuestionData?.paperTitle || activeQ?.paperTitle || activeQuestionData?.year || activeQ?.year || "IIT-JEE");
-    const marks = activeQuestionData?.marks || activeQ?.marks || 4;
-    const negMarks = activeQuestionData?.negMarks !== undefined ? activeQuestionData.negMarks : (activeQ?.negMarks !== undefined ? activeQ.negMarks : 1);
 
     return (
       <div className="h-full flex flex-col bg-background overflow-hidden">

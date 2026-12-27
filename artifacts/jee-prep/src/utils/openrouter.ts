@@ -69,10 +69,6 @@ export const OPENROUTER_MODEL_CATALOG = {
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "particle-ai/particle-1:free",
   ],
-  embeddings: [
-    "nvidia/nemotron-3.5-embed-1b:free",
-    "nvidia/llama-nemotron-embed-vl-1b-v2:free",
-  ],
   stt: [
     "inworld/inworld-stt-1.5-realtime:free",
     "fish-audio/transcribe-2-pro:free",
@@ -140,9 +136,6 @@ export function getModelsForCategory(
         ...OPENROUTER_MODEL_CATALOG.chat,
         "openrouter/free",
       ];
-      break;
-    case "embeddings":
-      base = [...OPENROUTER_MODEL_CATALOG.embeddings];
       break;
     case "stt":
       base = [...OPENROUTER_MODEL_CATALOG.stt];
@@ -529,54 +522,4 @@ export async function fetchOpenRouterChatWithFailover(
     (lastError as any).isCreditExhausted = true;
   }
   throw lastError || new Error("All OpenRouter API keys failed.");
-}
-
-/**
- * Calls OpenRouter /api/v1/embeddings with automatic failover across all saved API keys.
- */
-export async function fetchOpenRouterEmbeddingsWithFailover(
-  text: string,
-  model = "nvidia/llama-nemotron-embed-vl-1b-v2:free"
-): Promise<number[]> {
-  const keys = getOpenRouterApiKeys();
-  if (keys.length === 0) {
-    throw new Error("OpenRouter API Key is missing. Please configure it in Settings.");
-  }
-
-  const startIdx = getActiveKeyStartIndex(keys.length);
-  let lastError: Error | null = null;
-
-  for (let offset = 0; offset < keys.length; offset++) {
-    const keyIndex = (startIdx + offset) % keys.length;
-    const apiKey = keys[keyIndex];
-
-    try {
-      const response = await fetch("https://openrouter.ai/api/v1/embeddings", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ model, input: text }),
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        lastError = new Error(`OpenRouter Embedding Error: ${response.statusText} - ${errText}`);
-        console.warn(`[OpenRouter Embeddings Failover] Key #${keyIndex + 1} failed. Shifting to next key...`);
-        continue;
-      }
-
-      const data = await response.json();
-      if (data?.data?.[0]?.embedding) {
-        setActiveKeyIndex(keyIndex);
-        return data.data[0].embedding;
-      }
-      lastError = new Error("Invalid embedding response format.");
-    } catch (err: any) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-    }
-  }
-
-  throw lastError || new Error("All OpenRouter API keys failed for embeddings.");
 }

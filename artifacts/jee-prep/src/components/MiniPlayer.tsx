@@ -3,7 +3,7 @@ import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
 import {
   Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1,
-  Music, X, Volume1, Volume2, VolumeX, Volume, ChevronDown,
+  Music, X, Volume1, Volume2, VolumeX, ChevronDown,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
@@ -101,13 +101,11 @@ export function MiniPlayer() {
   const [isDraggingVolume, setIsDraggingVolume] = useState(false);
   const [isDraggingSeek, setIsDraggingSeek] = useState(false);
   const [isSeekable, setIsSeekable] = useState(false);
-  const [volFlash, setVolFlash] = useState(false);
   const [showAB, setShowAB] = useState(false);
   const seekBarRef = useRef<HTMLDivElement>(null);
   const volumeBarRef = useRef<HTMLDivElement>(null);
   const forcedPlayRef = useRef(false);
   const seekCheckRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const prevVolumeRef = useRef(volume);
 
   // Maximize player automatically when a new song starts playing
   useEffect(() => {
@@ -141,15 +139,6 @@ export function MiniPlayer() {
     seekCheckRef.current = setInterval(checkSeekable, 400);
     return () => { if (seekCheckRef.current) clearInterval(seekCheckRef.current); };
   }, [currentSong, getAudioElement]);
-
-  // Flash animation when volume changes via keyboard
-  useEffect(() => {
-    if (volume === prevVolumeRef.current) return;
-    prevVolumeRef.current = volume;
-    setVolFlash(true);
-    const t = setTimeout(() => setVolFlash(false), 300);
-    return () => clearTimeout(t);
-  }, [volume]);
 
   useEffect(() => {
     if (showAB && duration > 0 && !loopAB) {

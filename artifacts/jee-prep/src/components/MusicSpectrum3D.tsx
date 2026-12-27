@@ -521,7 +521,7 @@ export function MusicSpectrum3D({
       }
 
       const moodSpec = MOOD_CONFIGS[detectedMood];
-      const { hue, hueSpread, shiftOnBeat, saturation, bpm, drive, kickPattern, snarePattern, hatPattern, melodySpeed, swing } = moodSpec;
+      const { shiftOnBeat, saturation, bpm, drive, kickPattern, snarePattern, hatPattern, melodySpeed, swing } = moodSpec;
 
       // ── 3. Compute Volume-Synced, Beat-Bouncing Targets ───────────────────
       if (masterAmp <= 0.005) {

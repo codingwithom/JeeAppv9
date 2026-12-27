@@ -206,16 +206,6 @@ export interface StructuredLoopResult {
   devLogs: AgentDevLogEntry[];
 }
 
-async function defaultToolRunner(tool: string, args: Record<string, any>, signal?: AbortSignal) {
-  const res = await fetch("/api/agent/tool", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tool, args }),
-    signal,
-  });
-  return await res.json();
-}
-
 /**
  * Executes a proper OpenRouter Chat Completions structured tool-calling loop:
  * assistant(tool_calls) -> parallel backend execution -> role="tool"(tool_call_id) -> final answer.

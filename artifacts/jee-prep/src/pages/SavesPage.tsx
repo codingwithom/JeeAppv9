@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useState, useRef, useEffect, useCallback, useMemo, useLayoutEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Plus, X, FolderPlus, FilePlus, ChevronDown, ChevronRight as ChevRight, Pencil, Trash2,
-  Clock, Filter, Eye, EyeOff, Save, Image as ImageIcon, Check, Link as LinkIcon, Upload, MoreVertical, Loader2,
-  BookCopy, Bookmark, Bot, HelpCircle,
+  Clock, Filter, Eye, EyeOff, Save, Image as ImageIcon, Check, Upload, MoreVertical, Loader2,
+  BookCopy, Bookmark, Bot,
   ChevronLeft, Minus, ZoomIn, ZoomOut, CheckCircle, Copy,
-  Folder, FolderOpen, ArrowLeft, LayoutGrid, ListTree, Layers, Search, FolderInput, ClipboardPaste
+  Folder, FolderOpen, ArrowLeft, LayoutGrid, ListTree, Search, FolderInput, ClipboardPaste
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -732,7 +732,6 @@ export default function SavesPage() {
   const [subjects, setSubjects] = useLocalStorage<QuestionSubject[]>("jee_saves_subjects_v1", []);
   const [allQuestions, setAllQuestions] = useLocalStorage<Record<string, SavedQuestion[]>>("jee_saves_questions_v1", {});
   const [bookmarkFolders, setBookmarkFolders] = useLocalStorage<BookmarkFolder[]>("jee_saves_bookmarks_v1", []);
-  const [isLoading, setIsLoading] = useState(false);
 
   const { savesViewMode, setSavesViewMode } = useAppContext();
   const [folderSubjId, setFolderSubjId] = useState<string | null>(null);
@@ -764,7 +763,6 @@ export default function SavesPage() {
   const [showSidebar, setShowSidebar] = useState(true);
   const [showBookmarksPanel, setShowBookmarksPanel] = useState(false);
   
-  const [showAddModal, setShowAddModal] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<{ sourceId: string; question: SavedQuestion } | null>(null);
   const [detailQuestion, setDetailQuestion] = useState<{ type: 'question' | 'answer', question: SavedQuestion, sourceId: string } | null>(null);
   const [showAddPanel, setShowAddPanel] = useState(false);
@@ -776,8 +774,6 @@ export default function SavesPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [isCompactMode, setIsCompactMode] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
-
-  const { writeMedia, readMediaAsArrayBuffer } = useWorkspaceContext();
 
   useEffect(() => {
     if (isPrinting) {
@@ -1882,12 +1878,7 @@ export default function SavesPage() {
           </div>
           
           <Reorder.Group as="div" axis="y" values={subjects} onReorder={setSubjects} className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
-            {isLoading ? (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin" />
-              </div>
-            )
-            : subjects.length === 0 ? (
+            {subjects.length === 0 ? (
               <div className="text-center py-8 px-3">
                 <Bookmark className="h-8 w-8 mx-auto mb-2 text-primary/30" />
                 <p className="text-xs text-muted-foreground">No subjects yet</p>
@@ -2099,12 +2090,7 @@ export default function SavesPage() {
             {showStopwatch && <StopwatchWidget onClose={() => setShowStopwatch(false)} />}
           </AnimatePresence>
           <div className="flex-1 overflow-auto bg-muted/30 p-4">
-          {isLoading ? (
-            <div className="flex items-center justify-center h-full">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          )
-          : (!activeSourceId && !activeBookmarkFolderId) ? (
+          {(!activeSourceId && !activeBookmarkFolderId) ? (
             <div className="flex items-center justify-center h-full text-center text-muted-foreground">
               <div className="flex flex-col items-center gap-2">
                 <BookCopy className="h-12 w-12 opacity-20" />

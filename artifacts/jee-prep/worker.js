@@ -331,19 +331,6 @@ function detectType(url) {
   return "unknown";
 }
 
-function stripToVideoUrl(url) {
-  try {
-    const u = new URL(url);
-    const v = u.searchParams.get("v");
-    if (v) return `https://www.youtube.com/watch?v=${v}`;
-    if (url.includes("youtu.be/")) {
-      const id = url.split("youtu.be/")[1]?.split(/[?#]/)[0];
-      if (id) return `https://www.youtube.com/watch?v=${id}`;
-    }
-  } catch { /* keep original */ }
-  return url;
-}
-
 // ─── PW AUTH & ATTACHMENTS ────────────────────────────────────────────────────
 
 async function getPwToken(forceRefresh = false) {
@@ -2519,6 +2506,67 @@ export default {
         return jsonResponse({ error: `No YouTube playlist found for "${q}"` }, 404);
       } catch (err) {
         return jsonResponse({ error: err.message || "Playlist search failed" }, 500);
+      }
+    }
+
+    // 8.6 YouTube Video Chapters / Timestamps Extractor
+    if (pathname === "/api/yt-chapters") {
+      const rawId = (url.searchParams.get("videoId") || url.searchParams.get("url") || "").trim();
+      if (!rawId) return jsonResponse({ error: "Missing 'videoId' parameter" }, 400);
+      const idMatch = rawId.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([a-zA-Z0-9_-]{11})/) || rawId.match(/^([a-zA-Z0-9_-]{11})$/);
+      const videoId = idMatch ? idMatch[1] : "";
+      if (!videoId) return jsonResponse({ error: "Invalid YouTube videoId" }, 400);
+      try {
+        const fmtSec = (sec) => {
+          const s = Math.max(0, Math.floor(sec));
+          const h = Math.floor(s / 3600);
+          const m = Math.floor((s % 3600) / 60);
+          const rem = s % 60;
+          if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+          return `${m}:${String(rem).padStart(2, "0")}`;
+        };
+        const html = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language": "en-US,en;q=0.9" },
+          signal: AbortSignal.timeout(8000),
+        }).then((r) => r.text());
+
+        const chaptersMap = new Map();
+        const chRegex = /"(?:chapterRenderer|macroMarkersListItemRenderer)":\{"title":\{"(?:simpleText|runs":\[\{"text"):"([^"]+)"\}[\s\S]{0,400}?"timeRangeStartMillis":(\d+)/g;
+        let m;
+        while ((m = chRegex.exec(html)) !== null) {
+          const title = m[1].replace(/\\u0026/g, "&").replace(/\\"/g, '"').trim();
+          const timeSec = Math.floor(Number(m[2]) / 1000);
+          if (title && !chaptersMap.has(timeSec)) {
+            chaptersMap.set(timeSec, { title, timeSec, timeLabel: fmtSec(timeSec) });
+          }
+        }
+        if (chaptersMap.size < 2) {
+          const descMatch =
+            html.match(/"attributedDescription":\{"content":"((?:\\.|[^"\\])*)"/) ||
+            html.match(/"shortDescription":"((?:\\.|[^"\\])*)"/) ||
+            html.match(/"description":\{"simpleText":"((?:\\.|[^"\\])*)"/);
+          if (descMatch) {
+            let desc = "";
+            try { desc = JSON.parse(`"${descMatch[1]}"`); } catch { desc = descMatch[1]; }
+            for (const rawLine of desc.split(/\r?\n/)) {
+              const line = rawLine.replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\u00A0/g, " ").trim();
+              if (!line) continue;
+              const tsMatch = line.match(/^(?:[-•*⏰📌🔹🔸▶️\d.]*\s*[\[(]?)((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[\s)\]\-–—:|]+)(.+)$/);
+              if (tsMatch) {
+                const parts = tsMatch[1].split(":").map(Number);
+                let timeSec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+                const title = tsMatch[2].replace(/^[\s\-–—:|]+/, "").trim();
+                if (title && !chaptersMap.has(timeSec)) {
+                  chaptersMap.set(timeSec, { title, timeSec, timeLabel: fmtSec(timeSec) });
+                }
+              }
+            }
+          }
+        }
+        const chapters = Array.from(chaptersMap.values()).sort((a, b) => a.timeSec - b.timeSec);
+        return jsonResponse({ ok: true, videoId, chapters }, 200, { "Cache-Control": "public, max-age=1800" });
+      } catch (err) {
+        return jsonResponse({ error: err.message || "Failed to extract chapters" }, 500);
       }
     }
 

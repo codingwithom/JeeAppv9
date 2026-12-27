@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo, useLayoutEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
@@ -16,7 +16,6 @@ import {
   Highlighter,
   Square,
   Circle,
-  Minus,
   Type,
   Eraser,
   Undo2,
@@ -46,8 +45,6 @@ import {
   Search,
   LayoutGrid,
   ListTree,
-  Layers,
-  File,
   Copy,
   FolderInput,
   ClipboardPaste
@@ -523,7 +520,6 @@ function CropBox({ crop, active, onUpdate, onDelete, containerRef, label, onConf
   const onPointerDown = (e: React.PointerEvent, type: string | null) => {
     e.stopPropagation();
     if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
     startRef.current = { 
       x: e.clientX, y: e.clientY, 
       cropX: crop.x, cropY: crop.y, 
@@ -846,7 +842,6 @@ export default function PDFPage() {
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [pendingCrops, setPendingCrops] = useState<any[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
-  const [isSavingCrops, setIsSavingCrops] = useState(false);
   const [capturingAnswerFor, setCapturingAnswerFor] = useState<string | null>(null);
   const [answerCrop, setAnswerCrop] = useState<CropArea | null>(null);
   const creatingAnswerRef = useRef(false);
@@ -1489,7 +1484,6 @@ export default function PDFPage() {
 
   const prepareCropsForEditing = async (targetSourceId: string) => {
     if (!pdfCanvasRef.current || crops.length === 0) return;
-    setIsSavingCrops(true);
     const sourceCanvas = pdfCanvasRef.current;
     const prepared: any[] = [];
 
@@ -1518,12 +1512,10 @@ export default function PDFPage() {
     setPendingCrops(prepared);
     setSelectedSourceId(targetSourceId);
     setShowSourcePicker(false);
-    setIsSavingCrops(false);
   };
 
   const handleImportAll = async (finalData: any[]) => {
     if (!selectedSourceId) return;
-    setIsSavingCrops(true);
     
     const newQuestions: SavedQuestion[] = [];
     for (const item of finalData) {
@@ -1561,7 +1553,6 @@ export default function PDFPage() {
     };
     localStorage.setItem("jee_saves_questions_v1", JSON.stringify(updated));
 
-    setIsSavingCrops(false);
     setPendingCrops([]);
     setSelectedSourceId(null);
     setIsCropMode(false);

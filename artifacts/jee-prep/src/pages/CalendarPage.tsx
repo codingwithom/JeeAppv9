@@ -1240,12 +1240,6 @@ export default function CalendarPage() {
     );
   };
 
-  const allTags = useMemo(() => {
-    const s = new Set<string>();
-    events.forEach((e) => e.tags?.forEach((t) => s.add(t)));
-    return Array.from(s).sort();
-  }, [events]);
-
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
       if (activeTag && !(ev.tags || []).includes(activeTag)) return false;

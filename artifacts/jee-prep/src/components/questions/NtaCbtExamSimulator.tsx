@@ -20,13 +20,11 @@ import {
   History,
   Zap,
   BarChart3,
-  Timer,
   Trophy,
   Eye,
   Target,
   BrainCircuit,
-  MoreVertical,
-  Layers
+  MoreVertical
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -115,7 +113,6 @@ export function NtaCbtExamSimulator({ onExit, initialExam = "jee-main" }: NtaCbt
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [showQuestionMetaModal, setShowQuestionMetaModal] = useState(false);
   const [selectedMetaQuestion, setSelectedMetaQuestion] = useState<GeneratedCbtQuestion | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Result filter, History & Collapsible Solutions
   const [resultFilter, setResultFilter] = useState<"all" | "correct" | "incorrect" | "unattempted">("all");
@@ -137,7 +134,7 @@ export function NtaCbtExamSimulator({ onExit, initialExam = "jee-main" }: NtaCbt
   const enterFullscreen = () => {
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+        document.documentElement.requestFullscreen().catch(() => {});
       }
     } catch (e) {}
   };
@@ -146,7 +143,7 @@ export function NtaCbtExamSimulator({ onExit, initialExam = "jee-main" }: NtaCbt
   const exitFullscreen = () => {
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+        document.exitFullscreen().catch(() => {});
       }
     } catch (e) {}
   };

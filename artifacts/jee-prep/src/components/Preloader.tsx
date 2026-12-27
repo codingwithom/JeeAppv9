@@ -54,12 +54,20 @@ export default function Preloader({ onFinish }: PreloaderProps) {
 
     let cancelled = false;
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.decoding = "async";
+    let triedFallback = false;
     img.onload = () => {
       if (cancelled) return;
       spritesRef.current[theme] = img;
       if (themeRef.current === theme) {
         drawActiveFrame(currentFrameRef.current);
+      }
+    };
+    img.onerror = () => {
+      if (!triedFallback && PRELOADER_THEMES[theme].fallbackSrc !== PRELOADER_THEMES[theme].spriteSrc) {
+        triedFallback = true;
+        img.src = PRELOADER_THEMES[theme].fallbackSrc;
       }
     };
     img.src = PRELOADER_THEMES[theme].spriteSrc;
@@ -130,12 +138,19 @@ export default function Preloader({ onFinish }: PreloaderProps) {
       startAnimation(existing, initialTheme);
     } else {
       const img = new Image();
+      img.crossOrigin = "anonymous";
       img.decoding = "async";
+      let triedFallback = false;
       img.onload = () => {
         if (cancelled) return;
         startAnimation(img, initialTheme);
       };
       img.onerror = () => {
+        if (!triedFallback && PRELOADER_THEMES[initialTheme].fallbackSrc !== PRELOADER_THEMES[initialTheme].spriteSrc) {
+          triedFallback = true;
+          img.src = PRELOADER_THEMES[initialTheme].fallbackSrc;
+          return;
+        }
         finishWithFade();
       };
       img.src = PRELOADER_THEMES[initialTheme].spriteSrc;

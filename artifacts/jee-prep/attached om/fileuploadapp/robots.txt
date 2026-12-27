@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Allow: /public_library.php
+Allow: /localsend
+Disallow: /admin/
+Disallow: /api/
+Disallow: /cache/
+Disallow: /config/
+Disallow: /workers/
+
+Sitemap: https://cloudupload.is-best.net/sitemap.xml

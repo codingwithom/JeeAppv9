@@ -1,0 +1,17 @@
+<?php
+require_once __DIR__ . '/../config/db.php';
+header('Content-Type: application/json');
+
+$pdo = getDBConnection();
+
+$action = $_GET['action'] ?? $_POST['action'] ?? 'heartbeat';
+$page = trim($_GET['page'] ?? $_POST['page'] ?? 'CloudUpload');
+
+if ($action === 'heartbeat') {
+    trackLiveVisitor($pdo, $page);
+    echo json_encode(['success' => true]);
+    exit;
+}
+
+http_response_code(404);
+echo json_encode(['success' => false, 'error' => 'Invalid action']);

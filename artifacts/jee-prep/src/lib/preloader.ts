@@ -13,22 +13,27 @@ export const PRELOADER_CONFIG = {
   fadeMs: 420,
 } as const;
 
+const PRELOADER_CDN_BASE = "https://cdn.jsdelivr.net/gh/codingwithom/dist@main/";
+
 export const PRELOADER_THEMES: Record<
   PreloaderTheme,
   {
     label: string;
     spriteSrc: string;
+    fallbackSrc: string;
     bg: string;
   }
 > = {
   light: {
     label: "Light",
     spriteSrc: "./preloader/frames.webp",
+    fallbackSrc: `${PRELOADER_CDN_BASE}preloader/frames.webp`,
     bg: "#FBFBFB",
   },
   dark: {
     label: "Dark",
     spriteSrc: "./preloader/frames-dark.webp",
+    fallbackSrc: `${PRELOADER_CDN_BASE}preloader/frames-dark.webp`,
     bg: "#000000",
   },
 };

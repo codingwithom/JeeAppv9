@@ -6,6 +6,7 @@ import path from "path";
 const port = Number(process.env.PORT) || 4000;
 
 export default defineConfig({
+  base: "./",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

@@ -1,0 +1,36 @@
+{
+  "name": "CloudUpload — Offline Cloud Storage & LocalSend",
+  "short_name": "CloudUpload",
+  "description": "Offline-ready cloud drive, public library, LocalSend v2 P2P transfer, and persistent resumable background uploads.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/assets/img/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/img/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/img/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    { "name": "My Drive", "url": "/" },
+    { "name": "Public Library", "url": "/public_library.php" },
+    { "name": "LocalSend Transfer", "url": "/localsend" }
+  ]
+}

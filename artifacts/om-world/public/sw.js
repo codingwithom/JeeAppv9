@@ -1,5 +1,12 @@
-const CACHE_NAME = "om-world-shell-v1";
-const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon.svg"];
+const CACHE_NAME = "om-world-shell-v2";
+const APP_SHELL = [
+  "/",
+  "/index.html",
+  "/manifest.json",
+  "/icon.svg",
+  "/preloader/frames.webp",
+  "/preloader/frames-dark.webp",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

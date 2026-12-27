@@ -62,6 +62,7 @@ import {
 import QuickToolModal from "@/components/QuickToolModal";
 import BgRemoverStudio from "@/components/BgRemoverStudio";
 import OpenFileSuite, { LIVE_OPENFILE_COUNT } from "@/components/OpenFileSuite";
+import DowntimeMonitor from "@/components/DowntimeMonitor";
 
 interface DashboardPageProps {
   session: AuthSession;
@@ -778,10 +779,13 @@ export default function DashboardPage({ session, onLogout, isOnline }: Dashboard
                 </div>
               </div>
             </section>
+
+            {/* Realtime Downtime Status Monitor (Search & Add Services) */}
+            <DowntimeMonitor isOnline={isOnline} refreshTick={refreshTick} />
           </>
         )}
 
-        {/* TOOLS (OpenFile 555-tool Catalog + Built-in Local Workbenches in Botrix UI) */}
+        {/* TOOLS (Built-in Local Workbenches in Compact List View) */}
         {tab === "tools" && (
           <OpenFileSuite onOpenBgRemover={() => setTab("bg-remover")} />
         )}

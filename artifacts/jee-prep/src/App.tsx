@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,9 +19,11 @@ import { TvaLockdownOverlay } from "@/components/TvaLockdownOverlay";
 import { SeasonalBackdrop } from "@/components/SeasonalBackdrop";
 import { FestivalOverlay } from "@/components/FestivalOverlay";
 import { VideoMiniPlayer } from "@/components/VideoMiniPlayer";
+import { APP_NAVIGATE_EVENT } from "@/utils/appAgentTools";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/LoginPage";
 import { Sidebar } from "@/components/Sidebar";
+import Preloader from "@/components/Preloader";
 
 import { eagerLazy } from "@/lib/eagerLazy";
 
@@ -388,6 +390,18 @@ function TimeTracker() {
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const { user, isGoalSelectionOpen, selectedGoal } = useAppContext();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    const onNavigate = (e: Event) => {
+      const route = (e as CustomEvent<{ route?: string }>).detail?.route;
+      if (route) {
+        setLocation(route.startsWith("/") ? route : `/${route}`);
+      }
+    };
+    window.addEventListener(APP_NAVIGATE_EVENT, onNavigate);
+    return () => window.removeEventListener(APP_NAVIGATE_EVENT, onNavigate);
+  }, [setLocation]);
 
   if (!user) return <LoginPage />;
 
@@ -446,6 +460,11 @@ function Router() {
 }
 
 export default function App() {
+  const [showPreloader, setShowPreloader] = useState(true);
+  const handlePreloaderFinish = useCallback(() => {
+    setShowPreloader(false);
+  }, []);
+
   useEffect(() => {
     // Ping the PHP logger when the app initially loads.
     // This triggers the server to save the visitor's IP and device info.
@@ -454,6 +473,7 @@ export default function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      {showPreloader && <Preloader onFinish={handlePreloaderFinish} />}
       <WorkspaceProvider>
         <AppProvider>
           <SeasonProvider>

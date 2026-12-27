@@ -80,6 +80,43 @@ export function AmbientMixer() {
   }, []);
 
   useEffect(() => {
+    const onAmbientControl = async (e: Event) => {
+      const d = (e as CustomEvent<Record<string, any>>).detail;
+      if (!d?.command) return;
+      if (d.command === "stop_all") {
+        Object.entries(audioRefs.current).forEach(([, audio]) => {
+          if (audio) {
+            (audio as any).shouldBePlaying = false;
+            audio.pause();
+          }
+        });
+        setPlaying({});
+        return;
+      }
+      const target = allTracks.find(
+        (t) =>
+          (d.trackId && t.id === d.trackId) ||
+          (d.trackName && t.name.toLowerCase().includes(String(d.trackName).toLowerCase()))
+      );
+      if (!target) return;
+      if (d.command === "play" && !playing[target.id]) {
+        await togglePlay(target.id);
+      } else if (d.command === "pause" && playing[target.id]) {
+        await togglePlay(target.id);
+      } else if (d.command === "toggle") {
+        await togglePlay(target.id);
+      } else if (d.command === "set_volume" && typeof d.volume === "number") {
+        await handleVolume(target.id, Math.max(0, Math.min(100, d.volume)));
+      } else if (d.command === "volume_delta" && typeof d.delta === "number") {
+        const cur = volumes[target.id] ?? 50;
+        await handleVolume(target.id, Math.max(0, Math.min(100, cur + d.delta)));
+      }
+    };
+    window.addEventListener("jee-ambient-control", onAmbientControl);
+    return () => window.removeEventListener("jee-ambient-control", onAmbientControl);
+  });
+
+  useEffect(() => {
     if (!showLibrary && previewAudioRef.current) {
       previewAudioRef.current.pause();
       setPreviewUrl(null);

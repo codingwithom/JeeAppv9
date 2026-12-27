@@ -1655,6 +1655,53 @@ export default function VideoPage() {
     activeLeafIdRef.current = activeLeafId;
   }, [activeLeafId]);
 
+  // Listen for AI commands to open & play a specific video item
+  useEffect(() => {
+    const openLeaf = (leafId: string, autoPlay = true) => {
+      if (!leafId) return;
+      setSections((prev) =>
+        prev.map((sec) => {
+          const hasMatch = (sec.subsections || []).some(
+            (sub) =>
+              sub.id === leafId ||
+              (sub.subsubsections || []).some((ss) => ss.id === leafId)
+          );
+          if (!hasMatch) return sec;
+          return {
+            ...sec,
+            expanded: true,
+            subsections: (sec.subsections || []).map((sub) => ({
+              ...sub,
+              expanded:
+                sub.id === leafId ||
+                (sub.subsubsections || []).some((ss) => ss.id === leafId)
+                  ? true
+                  : sub.expanded,
+            })),
+          };
+        })
+      );
+      if (autoPlay) forcedPlayRef.current = true;
+      setActiveLeafId(leafId);
+    };
+
+    try {
+      const pending = window.sessionStorage.getItem("jee_pending_open_video");
+      if (pending) {
+        window.sessionStorage.removeItem("jee_pending_open_video");
+        const parsed = JSON.parse(pending);
+        if (parsed?.leafId) openLeaf(parsed.leafId, parsed.autoPlay !== false);
+      }
+    } catch {}
+
+    const onVideoOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ leafId?: string; autoPlay?: boolean }>).detail;
+      if (d?.leafId) openLeaf(d.leafId, d.autoPlay !== false);
+    };
+    window.addEventListener("jee-video-open", onVideoOpen);
+    return () => window.removeEventListener("jee-video-open", onVideoOpen);
+  }, []);
+
   useEffect(() => {
     if (showAB && duration > 0 && !loopAB) {
       setLoopAB([0, duration]);

@@ -3,40 +3,22 @@
  * Model used: nvidia/llama-nemotron-embed-vl-1b-v2:free
  */
 
+import { fetchOpenRouterEmbeddingsWithFailover } from "./openrouter";
+
 /**
  * Generates semantic vector embedding for the input text using nvidia/llama-nemotron-embed-vl-1b-v2:free
  */
 export async function getEmbedding(text: string): Promise<number[]> {
-  try {
-    const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-    if (!apiKey) {
-      throw new Error("OpenRouter API Key is missing. Please configure it in Settings.");
+  const models = ["nvidia/nemotron-3.5-embed-1b:free", "nvidia/llama-nemotron-embed-vl-1b-v2:free"];
+  for (const model of models) {
+    try {
+      return await fetchOpenRouterEmbeddingsWithFailover(text, model);
+    } catch (error) {
+      console.warn(`Embedding failed with ${model}, trying fallback...`, error);
     }
-
-    const response = await fetch("https://openrouter.ai/api/v1/embeddings", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey.trim()}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "nvidia/llama-nemotron-embed-vl-1b-v2:free",
-        input: text,
-      }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`OpenRouter Embedding Error: ${response.statusText} - ${errText}`);
-    }
-
-    const data = await response.json();
-    return data.data[0].embedding;
-  } catch (error) {
-    console.error("Embedding generation failed:", error);
-    // Return a random vector as fallback for stability if offline/unconfigured
-    return Array.from({ length: 128 }, () => Math.random() - 0.5);
   }
+  console.error("All embedding models failed, using fallback vector.");
+  return Array.from({ length: 128 }, () => Math.random() - 0.5);
 }
 
 /**

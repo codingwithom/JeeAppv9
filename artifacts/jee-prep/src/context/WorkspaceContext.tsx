@@ -390,13 +390,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         void syncNow();
       }
     };
+    const onImmediateFlush = () => {
+      void syncNow();
+    };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("jee-workspace-flush", onImmediateFlush);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("jee-workspace-flush", onImmediateFlush);
     };
   }, [isReady, storageMode, dirHandle]);
+
+  // Also keep Browser IndexedDB snapshot synced immediately on AI/app mutations
+  useEffect(() => {
+    if (storageMode !== "browser" || !isReady) return;
+    const onBrowserFlush = () => {
+      void saveBrowserSnapshot();
+    };
+    window.addEventListener("jee-workspace-flush", onBrowserFlush);
+    return () => window.removeEventListener("jee-workspace-flush", onBrowserFlush);
+  }, [storageMode, isReady]);
 
   const bypassWorkspace = () => {
     try {

@@ -32,6 +32,23 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
 
 // Safe recursive-descent math expression evaluator (zero eval / new Function)
 const SAFE_MATH_FUNCS: Record<string, (x: number) => number> = {
@@ -2511,6 +2528,224 @@ export function InteractiveQuizWidget({
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Data Chart Widget (Analytics / Time Spent / Usage Graphs) ───────────────
+export interface DataChartPoint {
+  name: string;
+  value: number;
+  [key: string]: any;
+}
+
+export interface DataChartWidgetProps {
+  title?: string;
+  subtitle?: string;
+  chartType?: "bar" | "pie" | "line" | "area";
+  data: DataChartPoint[];
+  unit?: string;
+  valueKey?: string;
+  nameKey?: string;
+}
+
+const CHART_COLORS = [
+  "#6366f1",
+  "#10b981",
+  "#f59e0b",
+  "#ec4899",
+  "#06b6d4",
+  "#8b5cf6",
+  "#f43f5e",
+  "#14b8a6",
+  "#3b82f6",
+  "#a855f7",
+];
+
+function formatChartValue(val: number, unit?: string): string {
+  if (unit === "seconds" || unit === "s") {
+    const h = Math.floor(val / 3600);
+    const m = Math.floor((val % 3600) / 60);
+    const s = Math.floor(val % 60);
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m ${s}s`;
+    return `${s}s`;
+  }
+  if (unit === "minutes" || unit === "min") {
+    const h = Math.floor(val / 60);
+    const m = Math.round(val % 60);
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+  return unit ? `${val} ${unit}` : String(val);
+}
+
+export function DataChartWidget({
+  title = "StudE Analytics Chart",
+  subtitle,
+  chartType = "bar",
+  data = [],
+  unit,
+  valueKey = "value",
+  nameKey = "name",
+}: DataChartWidgetProps) {
+  const [activeType, setActiveType] = useState<"bar" | "pie" | "line" | "area">(chartType);
+
+  const safeData = useMemo(
+    () =>
+      (Array.isArray(data) ? data : []).map((d) => ({
+        ...d,
+        [nameKey]: String(d[nameKey] ?? d.label ?? d.page ?? "Item"),
+        [valueKey]: Number(d[valueKey] ?? d.minutes ?? d.seconds ?? d.count ?? 0),
+      })),
+    [data, nameKey, valueKey]
+  );
+
+  const total = useMemo(
+    () => safeData.reduce((acc, item) => acc + (Number(item[valueKey]) || 0), 0),
+    [safeData, valueKey]
+  );
+
+  if (safeData.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="my-4 rounded-2xl border border-slate-800 bg-slate-900/95 text-slate-100 shadow-xl overflow-hidden">
+      <div className="px-4 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
+        <div>
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-indigo-400" />
+            <h4 className="text-sm font-bold text-white">{title}</h4>
+          </div>
+          {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(["bar", "pie", "line", "area"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setActiveType(t)}
+              className={cn(
+                "px-2.5 py-1 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-colors",
+                activeType === t
+                  ? "bg-indigo-600 text-white"
+                  : "bg-slate-800/80 text-slate-400 hover:text-white"
+              )}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="p-4 h-72 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          {activeType === "pie" ? (
+            <PieChart>
+              <Pie
+                data={safeData}
+                dataKey={valueKey}
+                nameKey={nameKey}
+                cx="50%"
+                cy="50%"
+                outerRadius={90}
+                innerRadius={45}
+                paddingAngle={2}
+                label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
+              >
+                {safeData.map((_, idx) => (
+                  <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                ))}
+              </Pie>
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#0f172a",
+                  border: "1px solid #334155",
+                  borderRadius: "0.75rem",
+                  color: "#f8fafc",
+                  fontSize: "12px",
+                }}
+                formatter={(val: any) => [formatChartValue(Number(val), unit), "Value"]}
+              />
+              <Legend wrapperStyle={{ fontSize: "11px" }} />
+            </PieChart>
+          ) : activeType === "line" ? (
+            <LineChart data={safeData} margin={{ top: 10, right: 16, left: 0, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+              <XAxis dataKey={nameKey} tick={{ fill: "#94a3b8", fontSize: 11 }} />
+              <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#0f172a",
+                  border: "1px solid #334155",
+                  borderRadius: "0.75rem",
+                  color: "#f8fafc",
+                  fontSize: "12px",
+                }}
+                formatter={(val: any) => [formatChartValue(Number(val), unit), "Value"]}
+              />
+              <Line
+                type="monotone"
+                dataKey={valueKey}
+                stroke="#6366f1"
+                strokeWidth={2.5}
+                dot={{ r: 4, fill: "#6366f1" }}
+              />
+            </LineChart>
+          ) : activeType === "area" ? (
+            <AreaChart data={safeData} margin={{ top: 10, right: 16, left: 0, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+              <XAxis dataKey={nameKey} tick={{ fill: "#94a3b8", fontSize: 11 }} />
+              <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#0f172a",
+                  border: "1px solid #334155",
+                  borderRadius: "0.75rem",
+                  color: "#f8fafc",
+                  fontSize: "12px",
+                }}
+                formatter={(val: any) => [formatChartValue(Number(val), unit), "Value"]}
+              />
+              <Area
+                type="monotone"
+                dataKey={valueKey}
+                stroke="#6366f1"
+                fill="#6366f1"
+                fillOpacity={0.25}
+                strokeWidth={2}
+              />
+            </AreaChart>
+          ) : (
+            <BarChart data={safeData} margin={{ top: 10, right: 16, left: 0, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+              <XAxis dataKey={nameKey} tick={{ fill: "#94a3b8", fontSize: 11 }} />
+              <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#0f172a",
+                  border: "1px solid #334155",
+                  borderRadius: "0.75rem",
+                  color: "#f8fafc",
+                  fontSize: "12px",
+                }}
+                formatter={(val: any) => [formatChartValue(Number(val), unit), "Value"]}
+              />
+              <Bar dataKey={valueKey} radius={[6, 6, 0, 0]}>
+                {safeData.map((_, idx) => (
+                  <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                ))}
+              </Bar>
+            </BarChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+
+      <div className="px-4 py-2.5 border-t border-slate-800/80 bg-slate-950/40 flex items-center justify-between text-xs text-slate-400">
+        <span>{safeData.length} items</span>
+        <span className="font-semibold text-slate-200">
+          Total: {formatChartValue(total, unit)}
+        </span>
       </div>
     </div>
   );

@@ -1,6 +1,26 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  fetchOpenRouterChatWithFailover,
+  hasOpenRouterApiKey,
+  getModelsForCategory,
+  detectQueryModelCategory,
+} from "@/utils/openrouter";
+import {
+  runAutonomousResearch,
+  shouldUseInternetTools,
+  type ResearchStep,
+  type VerificationMetrics,
+} from "@/utils/agentResearch";
+import { runStructuredAgentLoop } from "@/utils/agentLoop";
+import { tryFastLocalAppAction } from "@/utils/fastLocalAppAgent";
+import { ArtifactPreview } from "@/components/ArtifactPreview";
+import {
+  classifyArtifactRequest,
+  generateOrEditArtifact,
+  type ArtifactData,
+} from "@/utils/artifactEngine";
+import {
   BrainCircuit,
   Pencil,
   Check,
@@ -49,7 +69,8 @@ import {
   SimulationWidget,
   YouTubeCardWidget,
   NewsFeedWidget,
-  InteractiveQuizWidget
+  InteractiveQuizWidget,
+  DataChartWidget
 } from "@/components/AICustomWidgets";
 
 export interface AttachedFile {
@@ -65,7 +86,10 @@ export interface ChatMessage {
   isTyping?: boolean;
   isStopped?: boolean;
   attachments?: { url: string; type: string; name: string }[];
-  sources?: { uri: string; title: string; favicon: string; snippet?: string; thumbnail?: string; scrapedSolution?: string }[];
+  sources?: { uri: string; title: string; favicon: string; snippet?: string; thumbnail?: string; scrapedSolution?: string; retrievedAt?: string; publishedDate?: string | null }[];
+  researchSteps?: ResearchStep[];
+  verificationMetrics?: VerificationMetrics;
+  artifact?: ArtifactData;
   iframeUrls?: string[];
   iframeIds?: string[];
 }
@@ -571,6 +595,8 @@ const getMarkdownComponents = (setFullScreenImage?: (url: string) => void, sourc
         if (typeof data === "object" && data !== null) {
           if (data.type === "simulation" || (data.type && ["projectile", "density", "electricity", "bohr", "bonding", "shm"].includes(data.type))) {
             lang = "simulation";
+          } else if (data.chartType && Array.isArray(data.data)) {
+            lang = "chart";
           } else if (data.functions || data.formula || data.type === "plot") {
             lang = "graph";
           } else if (data.videoId || data.creator) {
@@ -589,6 +615,24 @@ const getMarkdownComponents = (setFullScreenImage?: (url: string) => void, sourc
         try {
           const data = JSON.parse(codeContent);
           return <SimulationWidget type={data.type} />;
+        } catch (e) {
+          return <pre className="bg-slate-900 border border-slate-800 p-4 rounded-xl overflow-x-auto"><code className={className} {...props}>{children}</code></pre>;
+        }
+      }
+      if (lang === "chart" || lang === "datachart") {
+        try {
+          const data = JSON.parse(codeContent);
+          return (
+            <DataChartWidget
+              title={data.title}
+              subtitle={data.subtitle}
+              chartType={data.chartType || "bar"}
+              data={data.data || []}
+              unit={data.unit}
+              valueKey={data.valueKey || "value"}
+              nameKey={data.nameKey || "name"}
+            />
+          );
         } catch (e) {
           return <pre className="bg-slate-900 border border-slate-800 p-4 rounded-xl overflow-x-auto"><code className={className} {...props}>{children}</code></pre>;
         }
@@ -1089,7 +1133,9 @@ const preprocessMarkdown = (content: string, sources?: ChatMessage['sources']): 
       const parsed = JSON.parse(jsonStr);
       if (typeof parsed === "object" && parsed !== null) {
         let lang = "";
-        if (parsed.functions || parsed.formula || parsed.type === "plot") {
+        if (parsed.chartType && Array.isArray(parsed.data)) {
+          lang = "chart";
+        } else if (parsed.functions || parsed.formula || parsed.type === "plot") {
           lang = "graph";
         } else if (parsed.type === "simulation" || (parsed.type && ["projectile", "density", "electricity", "bohr", "bonding", "shm"].includes(parsed.type))) {
           lang = "simulation";
@@ -1369,8 +1415,7 @@ async function fetchWebSearchResults(query: string, timeFilter?: string): Promis
 }
 
 async function fetchThirdPartyAiVideoAnalysis(videoId: string, rawText: string): Promise<string> {
-  const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-  if (!apiKey) return "";
+  if (!hasOpenRouterApiKey()) return "";
 
   const prompt = `You are a YouTube video analyzer and multi-source verification expert.
 VIDEO URL: https://www.youtube.com/watch?v=${videoId}
@@ -1388,39 +1433,13 @@ Please perform the following verification and analysis:
 Do not complain about missing transcripts. Retain only verified, consistent facts. Format the output with clear markdown headers for each source.`;
 
   const reqBody = {
-    model: "google/gemma-2-9b-it:free",
+    model: "google/gemma-4-26b-a4b-it:free",
     messages: [{ role: "user", content: prompt }]
   };
 
   try {
-    let response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey.trim()}`,
-        "HTTP-Referer": window.location.href,
-        "X-Title": "StudE",
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(reqBody)
-    });
-
-    if (!response.ok) {
-      response = await fetch(`https://corsproxy.io/?${encodeURIComponent("https://openrouter.ai/api/v1/chat/completions")}`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey.trim()}`,
-          "HTTP-Referer": window.location.href,
-          "X-Title": "StudE",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(reqBody)
-      });
-    }
-
-    if (response.ok) {
-      const data = await response.json();
-      return data.choices?.[0]?.message?.content || "";
-    }
+    const { data } = await fetchOpenRouterChatWithFailover(reqBody);
+    return data.choices?.[0]?.message?.content || "";
   } catch (e) {
     console.error("Failed to fetch 3rd party AI video analysis:", e);
   }
@@ -2057,6 +2076,7 @@ class AIChatBackgroundManager {
     sessionId: string;
     abortController: AbortController;
     generatingImageType: boolean;
+    researchSteps?: ResearchStep[];
   }>();
   listeners = new Set<() => void>();
 
@@ -2078,6 +2098,18 @@ class AIChatBackgroundManager {
   isGeneratingImageType(sessionId: string) {
     const job = this.activeJobs.get(sessionId);
     return job ? job.generatingImageType : false;
+  }
+
+  getResearchSteps(sessionId: string): ResearchStep[] {
+    return this.activeJobs.get(sessionId)?.researchSteps || [];
+  }
+
+  setResearchSteps(sessionId: string, steps: ResearchStep[]) {
+    const job = this.activeJobs.get(sessionId);
+    if (job) {
+      job.researchSteps = steps;
+      this.notify();
+    }
   }
 
   stopJob(sessionId: string) {
@@ -2124,37 +2156,22 @@ class AIChatBackgroundManager {
     if (chatHistory.length !== 2 && (chatHistory.length - 2) % 4 !== 0) return;
     
     try {
-      const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-      if (!apiKey) return;
+      if (!hasOpenRouterApiKey()) return;
 
       const chatText = chatHistory.map(m => `${m.role}: ${m.content}`).join("\n").slice(-3000); 
       const promptText = `Summarize the core topic of the following conversation in a short, catchy title (maximum 4 words). Respond ONLY with the title, without quotes or punctuation or any explanation.\n\n${chatText}`;
 
       let newTitle = "";
-      const models = ["meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen-2.5-coder-32b-instruct:free", "openai/gpt-oss-120b:free"];
+      const models = getModelsForCategory("fast");
       for (const modelName of models) {
         try {
             const payload = { model: modelName, messages: [{ role: "user", content: promptText }] };
-            let res;
-            try {
-              res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-                method: "POST",
-                headers: { "Authorization": `Bearer ${apiKey.trim()}`, "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
-              });
-            } catch (e) {
-              res = await fetch(`https://corsproxy.io/?${encodeURIComponent("https://openrouter.ai/api/v1/chat/completions")}`, {
-                method: "POST",
-                headers: { "Authorization": `Bearer ${apiKey.trim()}`, "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
-              });
-            }
-            if (res.ok) {
-              const data = await res.json();
-              newTitle = data.choices?.[0]?.message?.content?.trim();
-              if (newTitle) break;
-            }
-        } catch (e) {}
+            const { data } = await fetchOpenRouterChatWithFailover(payload, { includeAppHeaders: false });
+            newTitle = data.choices?.[0]?.message?.content?.trim();
+            if (newTitle) break;
+        } catch (e: any) {
+          if (e?.isFreeDailyLimitExhausted || e?.isCreditExhausted) break;
+        }
       }
 
       if (newTitle) {
@@ -2192,25 +2209,34 @@ class AIChatBackgroundManager {
     const useInternet = selectedSettings?.internet ?? true;
     const useAI = selectedSettings?.ai ?? true;
     const useVerify = selectedSettings?.verify ?? true;
-    
+    const isImageRequest = !hasImages && /generate.*image|create.*image|draw\b|make.*image|picture.*of|image.*of|create.*picture|make.*picture|generate.*picture|imagin.*image|imagine.*image|imagine\b/i.test(lastMsg);
+
+    // Immediately register active job so loading animation & Stop button appear without delay!
+    this.activeJobs.set(sessionId, {
+      sessionId,
+      abortController,
+      generatingImageType: isImageRequest,
+      researchSteps: hasImages
+        ? [
+            {
+              id: `img-${Date.now()}`,
+              stage: "Analyzing Image",
+              detail: "Reading diagram, text, and options with Vision AI...",
+              status: "running",
+              timestamp: new Date().toLocaleTimeString(),
+            },
+          ]
+        : undefined,
+    });
+    this.notify();
+
     let extractedQuestionText = "";
     let diagramDescriptionText = "";
-    if (hasImages) {
+    // Only run separate OCR pre-pass if user also enabled internet web search to look up the question online
+    if (hasImages && useInternet && lastMsg.length < 40) {
       try {
-        const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-        if (apiKey) {
-          const ocrPrompt = `Analyze the academic/study question shown in this image. Do not solve it.
-Your job is to extract all details from the image:
-1. QUESTION TEXT: Transcribe the clean, exact text of the question. If there are multiple-choice options (A, B, C, D), include them verbatim.
-2. VISUAL DIAGRAM DESCRIPTION: If there is any diagram, graph, schematic, circuit, chemical reaction/mechanism, chemical structure, or geometry figure, describe it in absolute structural detail. Mention every label, numerical value, coordinate, component, force arrow, node, battery voltage, resistance, chemical symbol, chemical bond, and angle. Be extremely precise so that a solver could understand the exact structure and solve the question based only on your text description.
-
-Output in this exact format:
-[QUESTION TEXT]
-(insert transcribed text here)
-
-[DIAGRAM DESCRIPTION]
-(insert detailed description here or write "None" if there is no diagram)`;
-
+        if (hasOpenRouterApiKey()) {
+          const ocrPrompt = `Transcribe the exact academic question text shown in this image (briefly, no solution).`;
           const ocrPayload = [
             {
               role: "user",
@@ -2220,40 +2246,17 @@ Output in this exact format:
               ]
             }
           ];
-          
-          const ocrModels = [
-            "google/gemini-2.5-flash",
-            "meta-llama/llama-3.2-11b-vision-instruct:free",
-            "google/gemma-4-26b-a4b-it:free"
-          ];
-          
+          const ocrModels = getModelsForCategory("vision").slice(0, 2);
           for (const model of ocrModels) {
             try {
-              const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-                method: "POST",
-                headers: {
-                  "Authorization": `Bearer ${apiKey.trim()}`,
-                  "HTTP-Referer": window.location.href,
-                  "X-Title": "StudE",
-                  "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ model, messages: ocrPayload }),
-                signal: signal
-              });
-              if (res.ok) {
-                const ocrData = await res.json();
-                const ocrResponseText = ocrData.choices?.[0]?.message?.content?.trim() || "";
-                if (ocrResponseText) {
-                  const questionMatch = ocrResponseText.match(/\[QUESTION TEXT\]([\s\S]*?)(?:\[DIAGRAM DESCRIPTION\]|$)/i);
-                  const diagramMatch = ocrResponseText.match(/\[DIAGRAM DESCRIPTION\]([\s\S]*?)$/i);
-                  
-                  extractedQuestionText = questionMatch ? questionMatch[1].trim() : ocrResponseText;
-                  const rawDiag = diagramMatch ? diagramMatch[1].trim() : "";
-                  if (rawDiag && !/^none/i.test(rawDiag)) {
-                    diagramDescriptionText = rawDiag;
-                  }
-                  break;
-                }
+              const { data: ocrData } = await fetchOpenRouterChatWithFailover(
+                { model, messages: ocrPayload },
+                { signal, timeoutMs: 10000, useCorsProxyFallback: false }
+              );
+              const ocrResponseText = ocrData.choices?.[0]?.message?.content?.trim() || "";
+              if (ocrResponseText) {
+                extractedQuestionText = ocrResponseText;
+                break;
               }
             } catch (e) {}
           }
@@ -2271,15 +2274,6 @@ Output in this exact format:
         searchQuery = `${lastMsg} ${extractedQuestionText}`;
       }
     }
-
-    const isImageRequest = !hasImages && /generate.*image|create.*image|draw\b|make.*image|picture.*of|image.*of|create.*picture|make.*picture|generate.*picture|imagin.*image|imagine.*image|imagine\b/i.test(lastMsg);
-
-    this.activeJobs.set(sessionId, {
-      sessionId,
-      abortController,
-      generatingImageType: isImageRequest,
-    });
-    this.notify();
 
     if (isImageRequest) {
       try {
@@ -2431,9 +2425,75 @@ Output in this exact format:
     let generatedSources: any[] = [];
 
     try {
-      const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-      if (!apiKey) {
+      if (!hasOpenRouterApiKey()) {
         throw new Error("Please set your OpenRouter API Key in the Admin Panel first!");
+      }
+
+      // Check if the user is requesting an executable interactive artifact or editing an active one
+      const previousArtifact = [...messagesToSent].reverse().find((m) => m.artifact)?.artifact;
+      const artifactClass = classifyArtifactRequest(lastMsg, Boolean(previousArtifact));
+      if (artifactClass.isArtifact && !isImageRequest) {
+        let researchContextForArtifact = "";
+        let artifactSources: any[] = [];
+        if ((selectedSettings?.internet ?? true) && !artifactClass.isEdit && (artifactClass.category === "threejs-3d" || artifactClass.category === "scientific-sim")) {
+          try {
+            const res = await runAutonomousResearch(lastMsg, {
+              signal,
+              onStep: (steps) => this.setResearchSteps(sessionId, steps),
+            });
+            researchContextForArtifact = res.evidenceContext;
+            artifactSources = res.sources;
+          } catch (err: any) {
+            if (err?.name === "AbortError" && signal.aborted) throw err;
+          }
+        }
+
+        this.setResearchSteps(sessionId, [
+          {
+            id: `art-${Date.now()}`,
+            stage: artifactClass.isEdit ? "Editing Artifact" : "Building Simulation",
+            detail: artifactClass.isEdit
+              ? `Updating "${previousArtifact?.title}"...`
+              : `Generating interactive ${artifactClass.category} application...`,
+            status: "running",
+            timestamp: new Date().toLocaleTimeString(),
+          },
+        ]);
+
+        const { artifact, explanation } = await generateOrEditArtifact({
+          prompt: lastMsg,
+          category: artifactClass.category,
+          existingArtifact: artifactClass.isEdit ? previousArtifact : undefined,
+          researchContext: researchContextForArtifact,
+          signal,
+        });
+
+        const newMessagesHistory = [
+          ...messagesToSent,
+          {
+            role: "model",
+            content: explanation,
+            isTyping: false,
+            artifact,
+            sources: artifactSources.length > 0 ? artifactSources : undefined,
+          },
+        ] as ChatMessage[];
+
+        try {
+          const raw = localStorage.getItem("jee_ai_chats");
+          if (raw) {
+            const sessions = JSON.parse(raw);
+            const updated = sessions.map((s: any) =>
+              s.id === sessionId
+                ? { ...s, messages: newMessagesHistory, updatedAt: Date.now() }
+                : s
+            );
+            localStorage.setItem("jee_ai_chats", JSON.stringify(updated));
+          }
+        } catch {}
+        this.notify();
+        this.autoGenerateTitle(sessionId, newMessagesHistory);
+        return;
       }
 
       const goalCategory = selectedGoal?.category || "JEE";
@@ -2567,9 +2627,77 @@ Do not include any explanation or markdown outside the code block.` : "";
       const useInternet = selectedSettings?.internet ?? true;
       const useAI = selectedSettings?.ai ?? true;
 
+      // Fast-path: execute local StudE app queries/actions immediately (<10ms) without LLM round-trips
+      if (useAI && !hasImages && !isImageRequest) {
+        const fastRes = await tryFastLocalAppAction(lastMsg, signal);
+        if (fastRes?.handled) {
+          const fastHistory = [
+            ...messagesToSent,
+            {
+              role: "model",
+              content: fastRes.content,
+              isTyping: true,
+            },
+          ] as ChatMessage[];
+          try {
+            const raw = localStorage.getItem("jee_ai_chats");
+            if (raw) {
+              const sessions = JSON.parse(raw);
+              const localTitle = lastMsg.split(/\s+/).slice(0, 4).join(" ").slice(0, 40) || "App Command";
+              const updated = sessions.map((s: any) =>
+                s.id === sessionId
+                  ? {
+                      ...s,
+                      title: !s.title || s.title === "New Chat" ? localTitle : s.title,
+                      messages: fastHistory,
+                      updatedAt: Date.now(),
+                    }
+                  : s
+              );
+              localStorage.setItem("jee_ai_chats", JSON.stringify(updated));
+            }
+          } catch {}
+          this.notify();
+          return;
+        }
+      }
+
+      const isPureLocalAppIntent =
+        /\b(calendar|calander|event|schedule|playlist|song|music|task|todo|to-do|pdf|video|saves|bookmark|tag|timer|alarm|water|hydration|glass|countdown|weather|temperature|location|city|zen mixer|ambient|volume|shuffle|repeat|loop|seek|expand|minimize|admin|usage|time spent|how much.*study|streak|screen time|theme|dark mode|light mode|navigate|open .* page|dashboard|api key|export|import|layout)\b/i.test(lastMsg) &&
+        !/\b(news|latest|jee|nta|exam date|score|stock|price|wikipedia)\b/i.test(lastMsg);
+
+      const needsInternetTools = useInternet && !isPureLocalAppIntent && shouldUseInternetTools(lastMsg);
+
       let searchContext = "";
       let scrapedContext = "";
-      if (useInternet) {
+      let agentResearchSteps: ResearchStep[] = [];
+      let isLiveVerifiedQuery = false;
+      let verificationMetrics: VerificationMetrics | undefined;
+      if (needsInternetTools) {
+        try {
+          const agentRes = await runAutonomousResearch(searchQuery, {
+            signal,
+            onStep: (steps) => {
+              agentResearchSteps = steps;
+              this.setResearchSteps(sessionId, steps);
+            },
+          });
+          isLiveVerifiedQuery = agentRes.isLiveVerifiedQuery;
+          verificationMetrics = agentRes.metrics;
+          if (agentRes.evidenceContext) {
+            searchContext += agentRes.evidenceContext;
+          }
+          if (agentRes.sources.length > 0) {
+            generatedSources.push(...agentRes.sources);
+          }
+        } catch (err: any) {
+          if (err?.name === "AbortError" && signal.aborted) throw err;
+          console.warn("[Autonomous Research] Fallback to standard search:", err);
+        }
+
+        // Only run legacy fallback search if autonomous research produced no evidence
+        if (!searchContext) {
+
         // Detect if Hindi script is present
         const hasHindi = /[\u0900-\u097F]/.test(searchQuery);
         let englishQuery = searchQuery;
@@ -2733,13 +2861,14 @@ Do not include any explanation or markdown outside the code block.` : "";
             }
           }
         }
+        }
       }
 
       // YouTube Channel or Video Search Detection
       let ytContext = "";
       const containsYtUrl = /(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)/i.test(searchQuery);
       const isYtRequest = !containsYtUrl && /latest\s+video|youtube\b|yt\b|video\s+of|video\s+from|upload\s+of|upload\s+from|tell me.*video/i.test(searchQuery);
-      if (useInternet && isYtRequest) {
+      if (needsInternetTools && isYtRequest) {
         let cleanQuery = searchQuery
           .replace(/tell me/gi, "")
           .replace(/latest video of/gi, "")
@@ -2899,11 +3028,49 @@ INSTRUCTIONS: Synthesize the live crawled text above to answer the user's reques
 If the user uploaded an image of an equation, read/OCR the equation from the image using your visual capabilities and output the \`\`\`graph\`\`\` config for it.`;
       }
 
-      const codeAndWidgetRestriction = `\n\n[CRITICAL RESTRICTION - CODE AND WIDGETS]\n1. DO NOT output any raw JSON, raw code configurations, or custom widget JSON blocks (like \`\`\`youtube-card, \`\`\`simulation, \`\`\`graph, or \`\`\`news-feed) unless the user's latest message explicitly requests a widget, simulation, graph, or video recommendation. Respond in standard text/markdown method (including LaTeX for formulas, lists, and tables).\n2. DO NOT write code blocks (like Python, C++, Java, JS, HTML, etc.) unless the user's latest message explicitly requests code, script, program, function, or implementation. If they ask a normal question, answer using normal text and explanations, NOT programming code blocks.\n`;
+      const codeAndWidgetRestriction = `\n\n[CRITICAL RESTRICTION - CODE AND WIDGETS]\n1. DO NOT output any raw JSON, raw code configurations, or custom widget JSON blocks (like \`\`\`youtube-card, \`\`\`simulation, \`\`\`graph, \`\`\`chart, or \`\`\`news-feed) unless the user's latest message explicitly requests a widget, simulation, graph, chart, or video recommendation. Respond in standard text/markdown method (including LaTeX for formulas, lists, and tables).\n2. DO NOT write code blocks (like Python, C++, Java, JS, HTML, etc.) unless the user's latest message explicitly requests code, script, program, function, or implementation. If they ask a normal question, answer using normal text and explanations, NOT programming code blocks.\n`;
+
+      const appControlInstruction = `\n\n[STUDE REAL-TIME APP CONTROL & ANALYTICS ENGINE]
+You have direct, real-time read/write/edit/delete tool access to ALL sections of the StudE platform (automatically synced to the user's Local Folder jee-data.json or Browser Cache):
+- **get_app_overview**: Inspect real-time Admin Panel analytics (total & per-page time spent in jee_time_tracking, screen time, study streak, session history, quiz results, lockdown records), Calendar events, Tasks/Todos, Music playlists, Saves, PDFs, Videos, Tags, Timers/Alarms, and Water Tracker.
+- **manage_calendar_events**: List, add, batch-add multiple events in one call (action="add_batch" with events array), update, delete, delete matching (action="delete_matching"), clear all (action="clear"), or mark done/cancel Calendar events. Always use add_batch when the user asks to schedule multiple events or multiple days!
+- **manage_tasks**: Add, update, toggle completion, or delete Tasks/Todos.
+- **manage_music**: Create/rename/update cover & description/auto-describe/reorder/delete playlists; import whole YouTube playlists or channel playlists (action="import_yt_playlist"); search YouTube & add songs (action="search_and_add_song"); edit song title/artist/description/tags; move/reorder songs; and full player control (play, pause, stop, next, prev, set_volume, volume_delta, mute, shuffle, repeat, loop_ab, seek_delta +5/-5s, expand, minimize).
+- **manage_zen_mixer**: Control Zen Mixer ambient tracks (play/pause/toggle/stop_all, set_volume/volume_delta, search online & add custom track, edit/delete tracks).
+- **manage_saves**: Manage Saved Subjects, Chapters, Sources, Questions, and Bookmark Folders.
+- **manage_pdf_and_video**: Manage nested folders (sections -> subsections -> subsubsections), file descriptions, search, PDF text extraction (action="extract_pdf_text"), import full YouTube playlists into Video section (action="import_yt_playlist_to_video" e.g. JEE Wallah 2027 Manzil series), and add video timestamps/notes (action="add_video_timestamp").
+- **manage_tags_and_timers**: Manage Tags, Countdown Timers, and Alarms.
+- **manage_water_and_settings**: Fill water glass, update Hydration & Water Reminder settings (targetLiters, servingMl, reminderValue, reminderUnit, enabled), set Dashboard countdown date, change Weather/Temperature city location or season/performance mode, switch theme, set screen time limit, change view layouts, or navigate to any StudE page.
+- **manage_admin_panel**: Full Admin Panel control (get_full_report, list/add/delete/set_active API keys, export_data, import_data).
+- **raw_app_storage**: Inspect or edit any non-protected StudE storage key.
+
+RULES FOR APP CONTROL & DATA CHARTS:
+1. Whenever the user asks to view, analyze, add, modify, or delete anything in StudE (Calendar, Music, PDF, Video, Saves, Tasks, Admin Panel usage/study time, Water, Timers, Tags, Settings), ALWAYS call the appropriate tool(s) right away—never claim you lack access to app data.
+2. When the user asks for a graph or chart of their StudE usage, study time, or per-page time spent (e.g., "create a graph of my overall time spent on different pages"), FIRST call \`get_app_overview\` (with sections: ["analytics"]), then summarize the real numbers and output a \`\`\`chart JSON block using this exact schema:
+\`\`\`chart
+{
+  "title": "Overall Time Spent by Page",
+  "subtitle": "All-time usage from Admin Panel",
+  "chartType": "bar",
+  "unit": "minutes",
+  "data": [
+    { "name": "PDF Viewer", "value": 45 },
+    { "name": "AI", "value": 30 }
+  ]
+}
+\`\`\`
+(Supported chartType values: "bar", "pie", "line", "area"; unit: "seconds", "minutes", "hours", or custom).`;
 
       let validationInstruction = "";
       let selfValidationInstruction = "";
-      if (useVerify) {
+      const isCasualGreeting =
+        !hasImages &&
+        !needsInternetTools &&
+        /^(?:hi+|hello+|hey+|hii+|helo+|yo|sup|namaste|good\s*(?:morning|afternoon|evening|night)|how\s+are\s+you(?:\s+doing)?|what'?s\s+up|who\s+are\s+you|tell\s+me\s+about\s+yourself|introduce\s+yourself|what\s+can\s+you\s+do|thanks?(?:\s+you)?|thank\s+you|ok(?:ay)?|cool|nice|great|awesome|bye|goodbye)[!.,?\s]*$/i.test(
+          lastMsg.trim()
+        );
+
+      if (useVerify && !isCasualGreeting) {
         if (scrapedContext) {
           validationInstruction = `\n\n[CRITICAL DIRECTIVE: MULTI-SOURCE SOLUTION VALIDATION & VERIFICATION LOOP]
 You are acting in MULTI-SOURCE SOLUTION VALIDATION mode. Below are the detailed page contents scraped from high-authority educational resources regarding this specific problem/concept:
@@ -2959,13 +3126,17 @@ ${dateInstruction}
 ${imageGenerationInstruction}
 ${graphDirective}
 ${codeAndWidgetRestriction}`;
+      } else if (isCasualGreeting) {
+        finalSystemInstruction = `You are Calculus AI made by OM, a friendly, concise AI tutor and assistant. Reply naturally and briefly to the user's greeting or conversational message.`;
       } else if (useInternet && useAI) {
-        const ragInstruction = `\n\n[CRITICAL DIRECTIVE: REAL-TIME RAG MODE ACTIVATED]\nYou have real-time internet search access. Combine the provided search results/crawled content with your pre-trained knowledge base and reasoning capabilities to synthesize a comprehensive, proper, finalized, and accurate response. Cite sources precisely.`;
-        finalSystemInstruction = systemInstruction + goalSpecificInstruction + imageGenerationInstruction + dateInstruction + searchContext + crawlContext + ytContext + ragInstruction + validationInstruction + selfValidationInstruction + graphDirective + codeAndWidgetRestriction;
+        const ragInstruction = isLiveVerifiedQuery
+          ? `\n\n[CRITICAL DIRECTIVE: ZERO-HALLUCINATION LIVE EVIDENCE MODE]\nWrite the answer using ONLY the verified claims and evidence supplied below. Do NOT introduce additional factual claims, headlines, dates, scores, or announcements from your training knowledge. Every news/announcement item MUST include a clickable source link [Publisher](URL) and its publication date. If 0 verified claims were retrieved, state clearly that live information could not be verified right now.`
+          : `\n\n[CRITICAL DIRECTIVE: REAL-TIME RAG MODE ACTIVATED]\nYou have real-time internet search access and the retrieved results are already provided below. NEVER reply with "I will search the internet" or "Let me check"—immediately synthesize and present the actual findings, headlines, dates, and source links from the retrieved evidence.`;
+        finalSystemInstruction = systemInstruction + goalSpecificInstruction + imageGenerationInstruction + dateInstruction + searchContext + crawlContext + ytContext + ragInstruction + validationInstruction + selfValidationInstruction + graphDirective + appControlInstruction + codeAndWidgetRestriction;
       } else {
         // AI Only
-        const aiOnlyInstruction = `\n\n[PRE-TRAINED DATASET MODE ACTIVATED]\nYou must answer this query using ONLY your pre-trained dataset/knowledge base. Web search is disabled. Do not generate or refer to search citations.`;
-        finalSystemInstruction = systemInstruction + goalSpecificInstruction + imageGenerationInstruction + dateInstruction + aiOnlyInstruction + selfValidationInstruction + graphDirective + codeAndWidgetRestriction;
+        const aiOnlyInstruction = `\n\n[PRE-TRAINED DATASET MODE ACTIVATED]\nYou must answer this query using ONLY your pre-trained dataset/knowledge base. Web search is disabled for general web queries, but StudE App Control tools remain active for managing the user's StudE app data.`;
+        finalSystemInstruction = systemInstruction + goalSpecificInstruction + imageGenerationInstruction + dateInstruction + aiOnlyInstruction + selfValidationInstruction + graphDirective + appControlInstruction + codeAndWidgetRestriction;
       }
 
       let visionPrompt = hasImages ? "Please scan, read, and analyze the uploaded image carefully. Act as if you have crawled the internet for the exact question to find the preferred, precise, and accurate PCM answer. Follow the expert panel rules to solve it and evaluate all options (as multiple might be correct). Provide all details related to that image in the final arranged sequence." : "";
@@ -2976,77 +3147,19 @@ ${codeAndWidgetRestriction}`;
         visionPrompt += `\n\n[DETAILED DIAGRAM/VISUAL TRANSCRIPTION AND SPECIFICATION]:\n${diagramDescriptionText}`;
       }
 
-      const openRouterFreeModels = [
-        "google/gemma-4-26b-a4b-it:free",
-        "google/gemma-4-31b-it:free",
-        "liquid/lfm-2.5-1.2b-thinking:free",
-        "liquid/lfm-2.5-1.2b-instruct:free",
-        "openai/gpt-oss-120b:free",
-        "openai/gpt-oss-20b:free",
-        "z-ai/glm-4.5-air:free",
-        "nvidia/nemotron-3.5-content-safety:free",
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "nousresearch/hermes-3-llama-3.1-405b:free",
-        "moonshotai/kimi-k2.6:free",
-        "meta-llama/llama-3.3-70b-instruct:free",
-        "qwen/qwen-2.5-coder-32b-instruct:free",
-        "google/gemma-2-9b-it:free"
-      ];
-
       const searchCapableModels = [
-        "meta-llama/llama-3.3-70b-instruct:free",
-        "qwen/qwen-2.5-coder-32b-instruct:free",
-        "google/gemma-2-9b-it:free"
-      ];
-      
-      const openRouterImageModels = [
-        "google/gemini-2.5-flash",
-        "meta-llama/llama-3.2-11b-vision-instruct:free",
-        "meta-llama/llama-3.2-90b-vision-instruct:free",
-        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", 
-        "nvidia/llama-nemotron-rerank-vl-1b-v2:free",
-        "nex-agi/nex-n2-pro:free",
-        "nvidia/nemotron-3.5-content-safety:free",
         "google/gemma-4-31b-it:free",
         "google/gemma-4-26b-a4b-it:free"
       ];
-      
-      let success = false;
-      let targetModels: string[] = [];
-      
-      const lowerMsg = lastMsg.toLowerCase();
-      const isCodeRequest = lowerMsg.includes("code") || lowerMsg.includes("script") || lowerMsg.includes("program") || lowerMsg.includes("function") || lowerMsg.includes("html");
-      const isMathReasoningRequest = lowerMsg.includes("math") || lowerMsg.includes("solve") || lowerMsg.includes("reasoning") || lowerMsg.includes("calculate") || lowerMsg.includes("equation") || lowerMsg.includes("physics") || lowerMsg.includes("chemistry");
 
-      if (hasImages || isImageRequest) {
-        targetModels = openRouterImageModels;
-      } else if (isMathReasoningRequest) {
-        const prioritized = [
-          "qwen/qwen-2.5-coder-32b-instruct:free",
-          "meta-llama/llama-3.3-70b-instruct:free",
-          "liquid/lfm-2.5-1.2b-thinking:free",
-          "openai/gpt-oss-120b:free",
-          "z-ai/glm-4.5-air:free",
-          "nousresearch/hermes-3-llama-3.1-405b:free",
-          "moonshotai/kimi-k2.6:free"
-        ];
-        targetModels = [...prioritized, ...openRouterFreeModels.filter(m => !prioritized.includes(m))];
-      } else if (isCodeRequest) {
-        const prioritized = [
-          "qwen/qwen-2.5-coder-32b-instruct:free",
-          "openai/gpt-oss-120b:free",
-          "meta-llama/llama-3.3-70b-instruct:free"
-        ];
-        targetModels = [...prioritized, ...openRouterFreeModels.filter(m => !prioritized.includes(m))];
-      } else {
-        const prioritized = [
-          "google/gemma-2-9b-it:free",
-          "openai/gpt-oss-20b:free",
-          "liquid/lfm-2.5-1.2b-instruct:free",
-          "google/gemma-4-26b-a4b-it:free"
-        ];
-        targetModels = [...prioritized, ...openRouterFreeModels.filter(m => !prioritized.includes(m))];
-      }
+      const isAppControlIntent = /\b(calendar|calander|event|schedule|playlist|song|music|task|todo|to-do|pdf|video|saves|bookmark|tag|timer|alarm|water|hydration|glass|countdown|weather|temperature|location|city|zen mixer|ambient|volume|shuffle|repeat|loop|seek|expand|minimize|admin|usage|time spent|how much.*study|streak|screen time|theme|dark mode|light mode|navigate|open .* page|dashboard|api key|export|import|layout)\b/i.test(lastMsg);
+
+      let success = false;
+      const category = detectQueryModelCategory(lastMsg, {
+        hasImages: hasImages || isImageRequest,
+        isToolOrSearch: (useInternet && generatedSources.length === 0) || isAppControlIntent,
+      });
+      const targetModels = getModelsForCategory(category);
 
       const messagesToUse = messagesToSent.slice(-8);
       const messagesPayload = [
@@ -3070,111 +3183,60 @@ ${codeAndWidgetRestriction}`;
       for (const modelName of targetModels) {
         if (signal.aborted) throw { name: "AbortError" };
 
-        const modelAbort = new AbortController();
-        const onParentAbort = () => modelAbort.abort();
-        signal.addEventListener("abort", onParentAbort);
-
-        const timeoutId = setTimeout(() => {
-          modelAbort.abort();
-        }, 8000);
-
         try {
-          const reqBody: any = { 
-            model: modelName, 
-            messages: messagesPayload
-          };
+          const loopRes = await runStructuredAgentLoop({
+            model: modelName,
+            messages: messagesPayload,
+            enableTools: needsInternetTools && !isImageRequest && !hasImages,
+            enableAppTools: useAI && !isImageRequest && !hasImages,
+            searchCapable: needsInternetTools && searchCapableModels.includes(modelName),
+            signal,
+            timeoutMs: 15000,
+            maxIterations: 6,
+            onStep: (step) => {
+              agentResearchSteps = [
+                ...agentResearchSteps,
+                {
+                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  timestamp: new Date().toLocaleTimeString(),
+                  ...step,
+                },
+              ];
+              this.setResearchSteps(sessionId, agentResearchSteps);
+            },
+            onSource: (src) => {
+              generatedSources.push(src);
+            },
+          });
 
-          if (searchCapableModels.includes(modelName)) {
-            reqBody.plugins = [{ id: "web", max_results: 5 }];
+          if (loopRes.attachments.length > 0) {
+            generatedAttachments = loopRes.attachments;
           }
-
-          let response;
-          try {
-            response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                "Authorization": `Bearer ${apiKey.trim()}`,
-                "HTTP-Referer": window.location.href,
-                "X-Title": "StudE",
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify(reqBody),
-              signal: modelAbort.signal
-            });
-          } catch (e: any) {
-            if (e.name === "AbortError" && signal.aborted) throw e;
-            response = await fetch(`https://corsproxy.io/?${encodeURIComponent("https://openrouter.ai/api/v1/chat/completions")}`, {
-              method: "POST",
-              headers: {
-                "Authorization": `Bearer ${apiKey.trim()}`,
-                "HTTP-Referer": window.location.href,
-                "X-Title": "StudE",
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify(reqBody),
-              signal: modelAbort.signal
-            });
+          if (loopRes.citations.length > 0) {
+            generatedSources.push(...loopRes.citations);
+          }
+          if (loopRes.devLogs.length > 0) {
+            console.debug("[Agent DevLog]", loopRes.devLogs);
           }
 
-          clearTimeout(timeoutId);
-          signal.removeEventListener("abort", onParentAbort);
-
-          if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            let errorMsg = response.statusText || String(response.status);
-            if (errData.error?.message) errorMsg = errData.error.message;
-            else if (typeof errData.detail === 'string') errorMsg = errData.detail;
-            else if (Array.isArray(errData.detail)) errorMsg = JSON.stringify(errData.detail);
-            else if (errData.title) errorMsg = errData.title;
-            throw new Error(`OpenRouter Error (${modelName}): ${errorMsg}`);
-          }
-          
-          const data = await response.json();
-          const messageObj = data.choices?.[0]?.message;
-          const content = messageObj?.content;
-          
-          if (messageObj?.images && messageObj.images.length > 0) {
-              generatedAttachments = messageObj.images.map((img: any) => ({
-                url: img.image_url?.url || img.url || "",
-                type: "image",
-                name: "Generated Image"
-              }));
-          }
-
-          if (messageObj?.citations && Array.isArray(messageObj.citations)) {
-              messageObj.citations.forEach((cit: any) => {
-                  if (cit.url || cit.uri) {
-                      const uri = cit.url || cit.uri;
-                      let hostname = "";
-                      try { hostname = new URL(uri).hostname; } catch(e) {}
-                      generatedSources.push({
-                          uri,
-                          title: cit.title || hostname || uri,
-                          favicon: hostname ? `https://www.google.com/s2/favicons?domain=${hostname}` : ""
-                      });
-                  }
-              });
-          }
-          
-          if (content || generatedAttachments.length > 0) {
-            responseText = content || (generatedAttachments.length > 0 ? "Here is your generated image." : "Done.");
-            success = true;
-            break;
-          }
+          responseText = loopRes.content;
+          success = true;
+          break;
         } catch (err: any) {
-          clearTimeout(timeoutId);
-          signal.removeEventListener("abort", onParentAbort);
-
           if (err.name === "AbortError" && signal.aborted) {
             throw err;
           }
           console.warn(`Model ${modelName} failed or timed out:`, err);
           if (!primaryApiError) primaryApiError = err.message;
+          if (err?.isFreeDailyLimitExhausted) {
+            primaryApiError = err.message;
+            break;
+          }
         }
       }
 
       if (!success) {
-        throw new Error("AI Limits End");
+        throw new Error(primaryApiError || "AI failed to respond across all configured keys and models.");
       }
       
       generatedSources = generatedSources.filter((v, i, a) => a.findIndex(t => (t.uri === v.uri)) === i);
@@ -3185,7 +3247,9 @@ ${codeAndWidgetRestriction}`;
           content: responseText, 
           isTyping: true,
           attachments: generatedAttachments.length > 0 ? generatedAttachments : undefined,
-          sources: generatedSources.length > 0 ? generatedSources : undefined 
+          sources: generatedSources.length > 0 ? generatedSources : undefined,
+          researchSteps: agentResearchSteps.length > 0 ? agentResearchSteps : undefined,
+          verificationMetrics
       }] as ChatMessage[];
 
       // Write result to localStorage
@@ -3564,6 +3628,7 @@ export default function AIChatInterface({ onBack }: { onBack?: () => void }) {
 
   const loading = aiChatBackgroundManager.isGenerating(activeSessionId || "");
   const generatingImageType = aiChatBackgroundManager.isGeneratingImageType(activeSessionId || "");
+  const liveResearchSteps = aiChatBackgroundManager.getResearchSteps(activeSessionId || "");
 
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== "undefined" ? window.innerWidth > 768 : true);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -3624,11 +3689,7 @@ export default function AIChatInterface({ onBack }: { onBack?: () => void }) {
     if (!text.trim()) return text;
 
     try {
-      const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (apiKey) {
-        headers["Authorization"] = `Bearer ${apiKey.trim()}`;
-      }
+      if (!hasOpenRouterApiKey()) return text;
 
       const promptText = `You are a speech transcription post-processor. The user spoke into a microphone. The speech-to-text engine generated a raw phonetic transcript (which is written in the Latin alphabet, containing a mix of English and Hinglish/Hindi words).
 Your task is to:
@@ -3642,32 +3703,14 @@ Here is the raw transcription:
 "${text}"`;
 
       const payload = {
-        model: "meta-llama/llama-3.3-70b-instruct:free",
+        model: "google/gemma-4-26b-a4b-it:free",
         messages: [{ role: "user", content: promptText }]
       };
 
-      let res;
-      const url = "https://openrouter.ai/api/v1/chat/completions";
-      try {
-        res = await fetch(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(payload)
-        });
-      } catch (e) {
-        res = await fetch(`https://corsproxy.io/?${encodeURIComponent(url)}`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(payload)
-        });
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        const result = data.choices?.[0]?.message?.content?.trim();
-        if (result) {
-          return result.replace(/^["']|["']$/g, '').trim();
-        }
+      const { data } = await fetchOpenRouterChatWithFailover(payload, { includeAppHeaders: false });
+      const result = data.choices?.[0]?.message?.content?.trim();
+      if (result) {
+        return result.replace(/^["']|["']$/g, '').trim();
       }
     } catch (err) {
       console.error("Failed to process audio transcript with AI:", err);
@@ -3952,6 +3995,7 @@ Here is the raw transcription:
       return { id: Date.now().toString() + Math.random().toString(36).substring(2), file, url: URL.createObjectURL(file), type };
     });
     setAttachedFiles(prev => [...prev, ...newAttachments]);
+    setTimeout(() => textareaRef.current?.focus(), 50);
   };
 
   const handleDeleteMessage = (sessionId: string, msgIndex: number) => {
@@ -3986,7 +4030,7 @@ Here is the raw transcription:
   };
 
   const handleSend = async () => {
-    if ((!input.trim() && attachedFiles.length === 0) || loading || isTyping) return;
+    if ((!input.trim() && attachedFiles.length === 0) || loading) return;
     const userMsg = input.trim();
     
     if (userMsg === "/clear") {
@@ -4009,36 +4053,55 @@ Here is the raw transcription:
     let filePayloads: any[] = [];
     for (const af of attachedFiles.filter(f => f.type === 'image')) {
       const b64 = await new Promise<string>((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          let width = img.width;
-          let height = img.height;
-          const maxDim = 512;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            const dataUrl = canvas.toDataURL(af.file.type || 'image/jpeg', 0.8);
-            resolve(dataUrl.split(',')[1]);
-          } else {
+        const fallbackReadRaw = () => {
+          try {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const res = typeof reader.result === "string" ? reader.result : "";
+              resolve(res.includes(",") ? res.split(",")[1] : "");
+            };
+            reader.onerror = () => resolve("");
+            reader.readAsDataURL(af.file);
+          } catch {
             resolve("");
           }
         };
+
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement("canvas");
+            let width = img.width;
+            let height = img.height;
+            const maxDim = 1280;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, width, height);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+              resolve(dataUrl.split(',')[1] || "");
+            } else {
+              fallbackReadRaw();
+            }
+          } catch {
+            fallbackReadRaw();
+          }
+        };
+        img.onerror = fallbackReadRaw;
         img.src = af.url;
       });
       if (b64) {
-        filePayloads.push({ inlineData: { data: b64, mimeType: af.file.type || 'image/jpeg' } });
+        filePayloads.push({ inlineData: { data: b64, mimeType: 'image/jpeg' } });
       }
     }
 
@@ -4559,6 +4622,31 @@ Here is the raw transcription:
                       </div>
                     )}
                    <div className="prose dark:prose-invert prose-p:leading-relaxed prose-pre:bg-muted prose-pre:border prose-pre:border-border max-w-none w-full prose-table:w-full prose-table:border-collapse prose-th:border prose-th:border-border prose-th:p-2 prose-td:border prose-td:border-border prose-td:p-2 prose-img:rounded-xl prose-img:max-h-[350px] prose-img:w-auto prose-img:object-contain prose-a:text-blue-500 hover:prose-a:text-blue-600 transition-colors">
+                     {m.artifact && (
+                       <div className="not-prose mb-3">
+                         <ArtifactPreview
+                           artifact={m.artifact}
+                           onUpdateArtifact={(updatedArt) => {
+                             setSessions((prev) => {
+                               const next = prev.map((s) =>
+                                 s.id === activeSessionId
+                                   ? {
+                                       ...s,
+                                       messages: s.messages.map((msg, msgIdx) =>
+                                         msgIdx === i ? { ...msg, artifact: updatedArt } : msg
+                                       ),
+                                     }
+                                   : s
+                               );
+                               try {
+                                 localStorage.setItem("jee_ai_chats", JSON.stringify(next));
+                               } catch {}
+                               return next;
+                             });
+                           }}
+                         />
+                       </div>
+                     )}
                      {m.iframeUrls && m.iframeUrls.length > 0 && (
                         <div className="flex flex-wrap gap-3 mb-3">
                           {m.iframeUrls
@@ -4742,7 +4830,33 @@ Here is the raw transcription:
                        </span>
                     </div>
                  ) : (
-                   <div className="flex flex-col gap-3 mt-2.5 w-full max-w-[80%]">
+                   <div className="flex flex-col gap-3 mt-2.5 w-full max-w-[85%]">
+                     {liveResearchSteps.length > 0 && (
+                       <div className="rounded-2xl border border-border/80 bg-muted/30 p-3 space-y-1.5">
+                         <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                           <Globe className="h-3.5 w-3.5 text-primary animate-pulse" />
+                           <span>Autonomous Research Activity</span>
+                         </div>
+                         <div className="space-y-1">
+                           {liveResearchSteps.map((st) => (
+                             <div key={st.id} className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                               <span className="flex items-center gap-1.5 truncate">
+                                 {st.status === "running" ? (
+                                   <span className="h-2 w-2 rounded-full bg-primary animate-ping shrink-0" />
+                                 ) : st.status === "done" ? (
+                                   <Check className="h-3 w-3 text-emerald-500 shrink-0" />
+                                 ) : (
+                                   <X className="h-3 w-3 text-destructive shrink-0" />
+                                 )}
+                                 <span className="font-medium text-foreground capitalize">{st.stage}:</span>
+                                 <span className="truncate">{st.detail}</span>
+                               </span>
+                               <span className="text-[10px] opacity-70 shrink-0">{st.timestamp}</span>
+                             </div>
+                           ))}
+                         </div>
+                       </div>
+                     )}
                      {[100, 100, 80].map((w, i) => (
                        <div key={i} className="h-4 rounded-full bg-muted/60 dark:bg-muted/40 relative overflow-hidden" style={{ width: `${w}%` }}>
                           <motion.div

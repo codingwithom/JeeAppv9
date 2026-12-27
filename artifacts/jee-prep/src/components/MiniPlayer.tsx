@@ -116,6 +116,17 @@ export function MiniPlayer() {
     }
   }, [currentSong]);
 
+  // Listen for AI expand/minimize commands
+  useEffect(() => {
+    const onMusicControl = (e: Event) => {
+      const cmd = (e as CustomEvent<{ command?: string }>).detail?.command;
+      if (cmd === "expand") setIsMinimized(false);
+      else if (cmd === "minimize") setIsMinimized(true);
+    };
+    window.addEventListener("jee-music-control", onMusicControl);
+    return () => window.removeEventListener("jee-music-control", onMusicControl);
+  }, []);
+
   // Detect when audio becomes seekable (after server buffer is ready)
   useEffect(() => {
     setIsSeekable(false);

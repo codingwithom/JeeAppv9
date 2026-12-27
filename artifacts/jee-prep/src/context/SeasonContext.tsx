@@ -493,6 +493,28 @@ export function SeasonProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Listen for AI season/weather/location/performance control commands
+  useEffect(() => {
+    const onSeasonControl = async (e: Event) => {
+      const d = (e as CustomEvent<Record<string, any>>).detail;
+      if (!d) return;
+      if (d.cityQuery) {
+        const results = await searchCities(String(d.cityQuery));
+        if (results.length > 0) {
+          await selectManualCity(results[0]);
+        }
+      }
+      if (d.clearManualCity) clearManualCity();
+      if (d.weatherEnabled === true) requestLocationWeather();
+      if (d.weatherEnabled === false) disableWeather();
+      if (d.season) setSetting(d.season);
+      if (d.festival) setFestivalSetting(d.festival);
+      if (d.perfMode) setPerfMode(d.perfMode);
+    };
+    window.addEventListener("jee-season-control", onSeasonControl);
+    return () => window.removeEventListener("jee-season-control", onSeasonControl);
+  }, [searchCities, selectManualCity, clearManualCity, requestLocationWeather, disableWeather, setSetting, setFestivalSetting, setPerfMode]);
+
   useEffect(() => {
     if (!weatherEnabled) return;
     if (weather && Date.now() - weather.updatedAt < 15 * 60 * 1000) {

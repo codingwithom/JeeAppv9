@@ -25,15 +25,21 @@
             }
           }
           if (theme === "dark") {
-            document.documentElement.classList.add("dark");
+            document.documentElement.classList.add("dark", "preloader-dark-boot");
             document.documentElement.classList.remove("light");
           } else {
             document.documentElement.classList.add("light");
-            document.documentElement.classList.remove("dark");
+            document.documentElement.classList.remove("dark", "preloader-dark-boot");
           }
         } catch(e) {}
       })();
     </script>
+    <style>
+      html.preloader-dark-boot,
+      html.preloader-dark-boot body {
+        background: #000000 !important;
+      }
+    </style>
     
     <!-- SEO Meta Tags -->
     <meta name="description" content="StudE is the ultimate preparation app for all kind of preparation (JEE, NEET, UPSC, Boards, GATE and many more) study network by OM. Access advanced study tools, real-time analytics, create AI-based quizzes, and interactive AI learning." />
@@ -76,10 +82,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-    <script type="module" crossorigin src="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/index-CRB9nrPa.js"></script>
-    <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/vendor-charts-CW5CsxqW.js">
+    <script type="module" crossorigin src="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/index-GQEXMc7t.js"></script>
+    <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/vendor-charts-B5yj8cA-.js">
     <link rel="modulepreload" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/vendor-firebase-C_hAKoH5.js">
-    <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/index-BycyS-pD.css">
+    <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/codingwithom/dist@main/assets/index-CGz8SCvJ.css">
   </head>
   <body>
     <script>

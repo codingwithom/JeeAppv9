@@ -80,6 +80,17 @@ export function ScreenTimeProvider({ children }: { children: React.ReactNode }) 
     } catch {}
   }, [settings]);
 
+  // Live sync when external tools (e.g. AI agent) update screen time settings/data
+  useEffect(() => {
+    const onAppDataChanged = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (key === SETTINGS_KEY) setSettings(loadSettings());
+      if (key === DATA_KEY) setData(loadData());
+    };
+    window.addEventListener("jee-app-data-changed", onAppDataChanged);
+    return () => window.removeEventListener("jee-app-data-changed", onAppDataChanged);
+  }, []);
+
   // Persist every 5 seconds & on unload so we stay snappy and accurate
   useEffect(() => {
     const save = () => {

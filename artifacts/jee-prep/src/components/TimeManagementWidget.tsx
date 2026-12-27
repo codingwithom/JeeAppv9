@@ -256,6 +256,15 @@ function TimersSection({ isDark }: { isDark: boolean }) {
     localStorage.setItem(STORAGE_TIMERS, JSON.stringify(timers));
   }, [timers]);
 
+  useEffect(() => {
+    const onAppChanged = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (key === STORAGE_TIMERS) setTimers(loadTimers());
+    };
+    window.addEventListener("jee-app-data-changed", onAppChanged);
+    return () => window.removeEventListener("jee-app-data-changed", onAppChanged);
+  }, []);
+
   const hasRunningTimer = timers.some((t) => t.running);
 
   useEffect(() => {
@@ -562,6 +571,15 @@ function AlarmsSection({ isDark }: { isDark: boolean }) {
   useEffect(() => {
     localStorage.setItem(STORAGE_ALARMS, JSON.stringify(alarms));
   }, [alarms]);
+
+  useEffect(() => {
+    const onAppChanged = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (key === STORAGE_ALARMS) setAlarms(loadAlarms());
+    };
+    window.addEventListener("jee-app-data-changed", onAppChanged);
+    return () => window.removeEventListener("jee-app-data-changed", onAppChanged);
+  }, []);
 
   // Update "time until" every minute
   useEffect(() => {

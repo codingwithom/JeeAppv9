@@ -100,7 +100,14 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
+import {
+  getOpenRouterApiKeys,
+  saveOpenRouterApiKeys,
+  normalizeApiKeyList,
+} from "@/utils/openrouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -760,9 +767,11 @@ export default function AdminPage() {
   const [otpInput, setOtpInput] = useState("");
   const [generatedOtp, setGeneratedOtp] = useState("");
 
-  // ── OpenRouter API Key State ──────────────────────────────────────────────
-  const [openRouterKey, setOpenRouterKey] = useState(() => localStorage.getItem("jee_openrouter_api_key") || "");
-  const [showKey, setShowKey] = useState(false);
+  // ── OpenRouter API Keys State (Multi-Key Failover) ────────────────────────
+  const [openRouterKeys, setOpenRouterKeys] = useState<string[]>(() => getOpenRouterApiKeys());
+  const [newKeyInput, setNewKeyInput] = useState("");
+  const [visibleKeyIndices, setVisibleKeyIndices] = useState<Record<number, boolean>>({});
+  const [keyStatuses, setKeyStatuses] = useState<Record<number, { status: "idle" | "valid" | "invalid" | "testing"; msg?: string }>>({});
   const [keyTesting, setKeyTesting] = useState(false);
   const [keyStatus, setKeyStatus] = useState<"idle" | "valid" | "invalid">("idle");
   const [keyMsg, setKeyMsg] = useState("");
@@ -808,9 +817,13 @@ export default function AdminPage() {
             try { localStorage.setItem("jee_profile_pic", data.profilePic); } catch {}
             if (storageMode === "browser") idbSet("jee_profile_pic", data.profilePic);
           }
-          if (data.openrouterApiKey && !openRouterKey) {
-            setOpenRouterKey(data.openrouterApiKey);
-            localStorage.setItem("jee_openrouter_api_key", data.openrouterApiKey);
+          const remoteKeys = normalizeApiKeyList([
+            ...(Array.isArray(data.openrouterApiKeys) ? data.openrouterApiKeys : []),
+            ...(data.openrouterApiKey ? [data.openrouterApiKey] : []),
+          ]);
+          if (remoteKeys.length > 0 && openRouterKeys.length === 0) {
+            const saved = saveOpenRouterApiKeys(remoteKeys);
+            setOpenRouterKeys(saved);
           }
         }
       }).catch(() => {});
@@ -874,71 +887,151 @@ export default function AdminPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveOpenRouterKey = async () => {
-    const trimmed = openRouterKey.trim();
-    localStorage.setItem("jee_openrouter_api_key", trimmed);
+  const persistOpenRouterKeys = async (nextKeys: string[]) => {
+    const cleaned = saveOpenRouterApiKeys(nextKeys);
+    setOpenRouterKeys(cleaned);
     if (auth.currentUser) {
       try {
         await updateDoc(doc(db, "users", auth.currentUser.uid), {
-          openrouterApiKey: trimmed,
+          openrouterApiKeys: cleaned,
+          openrouterApiKey: cleaned[0] || "",
         });
       } catch {}
     }
-    setKeyMsg("API Key saved successfully!");
-    setKeyStatus("idle");
+    return cleaned;
+  };
+
+  const handleAddOpenRouterKeys = async () => {
+    const incoming = normalizeApiKeyList(newKeyInput);
+    if (incoming.length === 0) {
+      setKeyStatus("invalid");
+      setKeyMsg("Please enter at least one OpenRouter API key.");
+      return;
+    }
+    const merged = normalizeApiKeyList([...openRouterKeys, ...incoming]);
+    const addedCount = merged.length - openRouterKeys.length;
+    await persistOpenRouterKeys(merged);
+    setNewKeyInput("");
+    setKeyStatuses({});
+    setKeyStatus("valid");
+    setKeyMsg(
+      addedCount > 0
+        ? `Added ${addedCount} API key${addedCount > 1 ? "s" : ""} (${merged.length} total). Auto-failover is active.`
+        : "Entered key(s) already exist in your list."
+    );
+    setTimeout(() => setKeyMsg(""), 3500);
+  };
+
+  const handleSaveOpenRouterKeys = async () => {
+    const cleaned = await persistOpenRouterKeys(openRouterKeys);
+    setKeyStatuses({});
+    setKeyStatus(cleaned.length > 0 ? "valid" : "idle");
+    setKeyMsg(
+      cleaned.length > 0
+        ? `Saved ${cleaned.length} API key${cleaned.length > 1 ? "s" : ""} with auto-failover!`
+        : "API keys cleared."
+    );
     setTimeout(() => setKeyMsg(""), 3000);
   };
 
-  const handleTestOpenRouterKey = async () => {
-    const trimmed = openRouterKey.trim();
-    if (!trimmed) {
+  const handleUpdateKeyAt = (index: number, value: string) => {
+    setOpenRouterKeys((prev) => prev.map((k, i) => (i === index ? value : k)));
+    setKeyStatuses((prev) => ({ ...prev, [index]: { status: "idle" } }));
+    setKeyStatus("idle");
+    setKeyMsg("");
+  };
+
+  const handleRemoveKeyAt = async (index: number) => {
+    const next = openRouterKeys.filter((_, i) => i !== index);
+    await persistOpenRouterKeys(next);
+    setKeyStatuses({});
+    setKeyStatus("idle");
+    setKeyMsg("API key removed.");
+    setTimeout(() => setKeyMsg(""), 2500);
+  };
+
+  const handleMoveKey = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= openRouterKeys.length) return;
+    const copy = [...openRouterKeys];
+    [copy[index], copy[target]] = [copy[target], copy[index]];
+    await persistOpenRouterKeys(copy);
+    setKeyStatuses({});
+  };
+
+  const testSingleOpenRouterKey = async (keyValue: string): Promise<{ valid: boolean; msg: string }> => {
+    const trimmed = keyValue.trim();
+    if (!trimmed) return { valid: false, msg: "Empty key" };
+    try {
+      let res = await fetch("https://openrouter.ai/api/v1/auth/key", {
+        headers: { Authorization: `Bearer ${trimmed}` },
+      });
+      if (!res.ok) {
+        res = await fetch("https://openrouter.ai/api/v1/models", {
+          headers: { Authorization: `Bearer ${trimmed}` },
+        });
+      }
+      if (res.ok) {
+        return { valid: true, msg: "Active" };
+      }
+      const data = await res.json().catch(() => ({}));
+      return { valid: false, msg: data.error?.message || `HTTP ${res.status}` };
+    } catch {
+      return { valid: false, msg: "Network error" };
+    }
+  };
+
+  const handleTestSingleKeyAt = async (index: number) => {
+    const keyVal = openRouterKeys[index];
+    if (!keyVal?.trim()) return;
+    setKeyStatuses((prev) => ({ ...prev, [index]: { status: "testing" } }));
+    const res = await testSingleOpenRouterKey(keyVal);
+    setKeyStatuses((prev) => ({
+      ...prev,
+      [index]: { status: res.valid ? "valid" : "invalid", msg: res.msg },
+    }));
+  };
+
+  const handleTestAllOpenRouterKeys = async () => {
+    const keysToTest = normalizeApiKeyList(openRouterKeys);
+    if (keysToTest.length === 0) {
       setKeyStatus("invalid");
-      setKeyMsg("Please enter an OpenRouter API key first.");
+      setKeyMsg("Please add at least one OpenRouter API key first.");
       return;
     }
     setKeyTesting(true);
     setKeyMsg("");
-    try {
-      let res = await fetch("https://openrouter.ai/api/v1/auth/key", {
-        headers: {
-          Authorization: `Bearer ${trimmed}`,
-        },
-      });
-      if (!res.ok) {
-        res = await fetch("https://openrouter.ai/api/v1/models", {
-          headers: {
-            Authorization: `Bearer ${trimmed}`,
-          },
-        });
-      }
-      if (res.ok) {
-        setKeyStatus("valid");
-        setKeyMsg("Connection successful! API key is valid and active.");
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setKeyStatus("invalid");
-        setKeyMsg(data.error?.message || "Invalid API key or unauthorized.");
-      }
-    } catch (e: any) {
+    const testingMap: Record<number, { status: "testing" }> = {};
+    keysToTest.forEach((_, idx) => {
+      testingMap[idx] = { status: "testing" };
+    });
+    setKeyStatuses(testingMap);
+
+    let validCount = 0;
+    const results = await Promise.all(keysToTest.map((k) => testSingleOpenRouterKey(k)));
+    const nextStatuses: Record<number, { status: "valid" | "invalid"; msg: string }> = {};
+    results.forEach((r, idx) => {
+      if (r.valid) validCount++;
+      nextStatuses[idx] = { status: r.valid ? "valid" : "invalid", msg: r.msg };
+    });
+    setKeyStatuses(nextStatuses);
+
+    if (validCount > 0) {
       setKeyStatus("valid");
-      setKeyMsg("API Key configured (Saved locally).");
-    } finally {
-      setKeyTesting(false);
+      setKeyMsg(`${validCount} of ${keysToTest.length} API key${keysToTest.length > 1 ? "s" : ""} active and ready for failover.`);
+    } else {
+      setKeyStatus("invalid");
+      setKeyMsg(`All ${keysToTest.length} API key${keysToTest.length > 1 ? "s" : ""} failed validation.`);
     }
+    setKeyTesting(false);
   };
 
-  const handleClearOpenRouterKey = async () => {
-    setOpenRouterKey("");
-    localStorage.removeItem("jee_openrouter_api_key");
-    if (auth.currentUser) {
-      try {
-        await updateDoc(doc(db, "users", auth.currentUser.uid), {
-          openrouterApiKey: "",
-        });
-      } catch {}
-    }
+  const handleClearOpenRouterKeys = async () => {
+    await persistOpenRouterKeys([]);
+    setNewKeyInput("");
+    setKeyStatuses({});
     setKeyStatus("idle");
-    setKeyMsg("API key removed.");
+    setKeyMsg("All API keys removed.");
     setTimeout(() => setKeyMsg(""), 3000);
   };
 
@@ -3128,53 +3221,162 @@ export default function AdminPage() {
           </div>
           <div className="bg-card border border-border rounded-2xl p-5 md:p-6 space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Key className="h-4 w-4 text-primary" /> OpenRouter API Key
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <Key className="h-4 w-4 text-primary" /> OpenRouter API Keys (Auto-Failover)
+                </h3>
+                {openRouterKeys.length > 0 && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                    {openRouterKeys.length} Key{openRouterKeys.length > 1 ? "s" : ""} Configured
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Powers AI chat, question solver, smart quiz generator, and embeddings across your JEE Prep workspace.
+                Add multiple OpenRouter API keys. If one key fails, hits a rate limit, or runs out of credits, the system automatically shifts to the next key until the AI responds.
               </p>
             </div>
 
-            <div className="space-y-3 max-w-2xl">
+            <div className="space-y-4 max-w-2xl">
+              {/* Add New Key(s) */}
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  API Key
+                  Add API Key(s)
                 </label>
-                <div className="relative flex items-center">
+                <div className="flex gap-2">
                   <Input
-                    type={showKey ? "text" : "password"}
-                    value={openRouterKey}
-                    onChange={(e) => {
-                      setOpenRouterKey(e.target.value);
-                      setKeyStatus("idle");
-                      setKeyMsg("");
+                    type="password"
+                    value={newKeyInput}
+                    onChange={(e) => setNewKeyInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddOpenRouterKeys();
+                      }
                     }}
-                    placeholder="sk-or-v1-..."
-                    className="pr-24 font-mono text-xs bg-muted/50 border-border"
+                    placeholder="sk-or-v1-... (paste one or comma/newline-separated keys)"
+                    className="font-mono text-xs bg-muted/50 border-border"
                   />
-                  <div className="absolute right-2 flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowKey(!showKey)}
-                      className="p-1 text-muted-foreground hover:text-foreground transition-colors"
-                      title={showKey ? "Hide key" : "Show key"}
-                    >
-                      {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                    {openRouterKey && (
-                      <button
-                        type="button"
-                        onClick={handleClearOpenRouterKey}
-                        className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-                        title="Clear key"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                  <Button
+                    type="button"
+                    onClick={handleAddOpenRouterKeys}
+                    size="sm"
+                    className="gap-1.5 text-xs font-bold shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Key
+                  </Button>
                 </div>
               </div>
+
+              {/* Configured Keys List */}
+              {openRouterKeys.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                      Failover Priority Queue
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleClearOpenRouterKeys}
+                      className="text-[11px] text-muted-foreground hover:text-destructive transition-colors font-medium"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {openRouterKeys.map((keyVal, idx) => {
+                      const isVisible = !!visibleKeyIndices[idx];
+                      const st = keyStatuses[idx];
+                      return (
+                        <div
+                          key={idx}
+                          className="flex items-center gap-2 p-2 rounded-xl bg-muted/30 border border-border/70"
+                        >
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-background border border-border text-muted-foreground shrink-0">
+                            #{idx + 1}{idx === 0 ? " Primary" : ""}
+                          </span>
+                          <div className="relative flex-1 flex items-center">
+                            <Input
+                              type={isVisible ? "text" : "password"}
+                              value={keyVal}
+                              onChange={(e) => handleUpdateKeyAt(idx, e.target.value)}
+                              placeholder="sk-or-v1-..."
+                              className="h-8 pr-8 font-mono text-xs bg-background border-border"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVisibleKeyIndices((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                              }
+                              className="absolute right-2 p-1 text-muted-foreground hover:text-foreground transition-colors"
+                              title={isVisible ? "Hide key" : "Show key"}
+                            >
+                              {isVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+
+                          {st?.status === "valid" && (
+                            <span
+                              className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 shrink-0"
+                              title={st.msg || "Active"}
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                          {st?.status === "invalid" && (
+                            <span
+                              className="text-[11px] font-semibold text-destructive flex items-center gap-1 shrink-0"
+                              title={st.msg || "Invalid"}
+                            >
+                              <AlertCircle className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                          {st?.status === "testing" && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
+                          )}
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleTestSingleKeyAt(idx)}
+                              disabled={st?.status === "testing" || !keyVal.trim()}
+                              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-40"
+                              title="Test this key"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveKey(idx, -1)}
+                              disabled={idx === 0}
+                              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30"
+                              title="Move up in priority"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveKey(idx, 1)}
+                              disabled={idx === openRouterKeys.length - 1}
+                              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30"
+                              title="Move down in priority"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveKeyAt(idx)}
+                              className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                              title="Remove key"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {keyMsg && (
                 <div
@@ -3199,17 +3401,17 @@ export default function AdminPage() {
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <Button
                   type="button"
-                  onClick={handleSaveOpenRouterKey}
+                  onClick={handleSaveOpenRouterKeys}
                   size="sm"
                   className="gap-1.5 text-xs font-bold"
                 >
-                  <Check className="h-3.5 w-3.5" /> Save API Key
+                  <Check className="h-3.5 w-3.5" /> Save All Keys
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={handleTestOpenRouterKey}
-                  disabled={keyTesting || !openRouterKey}
+                  onClick={handleTestAllOpenRouterKeys}
+                  disabled={keyTesting || openRouterKeys.length === 0}
                   size="sm"
                   className="gap-1.5 text-xs font-semibold"
                 >
@@ -3218,7 +3420,7 @@ export default function AdminPage() {
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5" />
                   )}
-                  Test Connection
+                  Test All Keys
                 </Button>
                 <a
                   href="https://openrouter.ai/keys"

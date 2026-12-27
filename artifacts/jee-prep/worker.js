@@ -2440,6 +2440,88 @@ export default {
       }
     }
 
+    // 8.5 YouTube Playlist Search & Scrape
+    if (pathname === "/api/yt-playlist-search") {
+      const q = (url.searchParams.get("q") || "").trim();
+      if (!q) return jsonResponse({ error: "Missing 'q' parameter" }, 400);
+      try {
+        let listId =
+          (q.match(/[?&]list=([a-zA-Z0-9_-]+)/)?.[1]) ||
+          (/^(PL|UU|LL|OL)[a-zA-Z0-9_-]{10,}$/.test(q) ? q : "");
+
+        if (!listId) {
+          const searchRes = await fetch(
+            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAw%253D%253D`,
+            {
+              headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Accept-Language": "en-US,en;q=0.9",
+              },
+              signal: AbortSignal.timeout(7000),
+            }
+          );
+          if (searchRes.ok) {
+            const html = await searchRes.text();
+            const qTokens = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1 && !["playlist", "series", "full", "all"].includes(w));
+            const candidates = [];
+            const plRegex = /"playlistId":"([a-zA-Z0-9_-]+)"[\s\S]{0,400}?"title":\{"(?:simpleText|runs":\[\{"text"): ?"([^"]+)"/g;
+            let m;
+            while ((m = plRegex.exec(html)) !== null) {
+              const titleLower = m[2].toLowerCase();
+              let score = 0;
+              for (const tok of qTokens) if (titleLower.includes(tok)) score += 2;
+              candidates.push({ id: m[1], title: m[2], score });
+            }
+            candidates.sort((a, b) => b.score - a.score);
+            if (candidates.length > 0) {
+              listId = candidates[0].id;
+            } else {
+              const fallback = html.match(/"playlistId":"([a-zA-Z0-9_-]+)"/);
+              if (fallback) listId = fallback[1];
+            }
+          }
+        }
+
+        if (listId) {
+          const scraped = await scrapePlaylistHtml(listId);
+          if (scraped?.tracks?.length > 0) {
+            return jsonResponse({
+              ok: true,
+              playlistId: listId,
+              playlistUrl: `https://www.youtube.com/playlist?list=${listId}`,
+              name: scraped.name || q,
+              trackCount: scraped.tracks.length,
+              tracks: scraped.tracks,
+            });
+          }
+        }
+
+        // Fallback to handleYtSearch
+        const ytData = await handleYtSearch(q);
+        if (ytData?.results?.length > 0) {
+          const tracks = ytData.results.map((v) => ({
+            title: v.title || "YouTube Video",
+            artist: v.author || "YouTube",
+            thumbnail: v.thumbnail || `https://img.youtube.com/vi/${v.videoId}/hqdefault.jpg`,
+            duration: Number(v.length_seconds) || 0,
+            youtubeId: v.videoId,
+            streamUrl: `/api/stream?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${v.videoId}`)}`,
+          }));
+          return jsonResponse({
+            ok: true,
+            playlistId: `search_${Date.now()}`,
+            playlistUrl: `https://www.youtube.com/watch?v=${tracks[0].youtubeId}`,
+            name: q,
+            trackCount: tracks.length,
+            tracks,
+          });
+        }
+        return jsonResponse({ error: `No YouTube playlist found for "${q}"` }, 404);
+      } catch (err) {
+        return jsonResponse({ error: err.message || "Playlist search failed" }, 500);
+      }
+    }
+
     // 9. Media Info (Playlists & Videos)
     if (pathname === "/api/media-info") {
       const targetUrl = (url.searchParams.get("url") || "").trim();

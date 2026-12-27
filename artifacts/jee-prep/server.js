@@ -8,6 +8,8 @@ import fs from "fs";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import * as pyqService from "./pyqService.js";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import { AGENT_TOOL_DEFINITIONS, executeAgentTool } from "./server/research.js";
+import { getAgentMetrics } from "./server/cache.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3073,6 +3075,156 @@ app.get("/api/yt-search", async (req, res) => {
   }
 });
 
+// 3.5 YouTube Playlist & Channel Playlist Search + Full Scrape Endpoint
+app.get("/api/yt-playlist-search", async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim();
+    if (!q) return res.status(400).json({ error: "Missing 'q' parameter" });
+
+    const qTokens = q
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 1 && !["playlist", "series", "full", "all", "video", "videos", "channel"].includes(w));
+
+    const scoreCandidate = (title = "", extra = "") => {
+      const hay = `${title} ${extra}`.toLowerCase();
+      let score = 0;
+      for (const tok of qTokens) {
+        if (hay.includes(tok)) score += 2;
+      }
+      return score;
+    };
+
+    const candidates = [];
+    const listMatch = q.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+    if (listMatch) {
+      candidates.push({ id: listMatch[1], title: q, score: 100 });
+    } else if (/^(PL|UU|LL|OL)[a-zA-Z0-9_-]{10,}$/.test(q)) {
+      candidates.push({ id: q, title: q, score: 100 });
+    } else {
+      // Strategy A: playdl playlist search
+      try {
+        const found = await Promise.race([
+          playdl.search(q, { limit: 6, source: { youtube: "playlist" } }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 6000)),
+        ]);
+        if (Array.isArray(found)) {
+          for (const pl of found) {
+            const id = pl.id || (pl.url?.match(/[?&]list=([a-zA-Z0-9_-]+)/)?.[1] ?? "");
+            if (id) {
+              candidates.push({
+                id,
+                title: pl.title || q,
+                score: scoreCandidate(pl.title || "", pl.channel?.name || ""),
+              });
+            }
+          }
+        }
+      } catch {}
+
+      // Strategy B: YouTube HTML playlist search (sp=EgIQAw%3D%3D)
+      if (candidates.length === 0) {
+        try {
+          const searchHtml = await fetch(
+            `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIQAw%253D%253D`,
+            { headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9" }, signal: AbortSignal.timeout(7000) }
+          ).then((r) => r.text());
+          const plRegex = /"playlistId":"([a-zA-Z0-9_-]+)"[\s\S]{0,400}?"title":\{"(?:simpleText|runs":\[\{"text"): ?"([^"]+)"/g;
+          let m;
+          while ((m = plRegex.exec(searchHtml)) !== null) {
+            candidates.push({ id: m[1], title: m[2], score: scoreCandidate(m[2]) });
+          }
+          if (candidates.length === 0) {
+            const fallbackId = searchHtml.match(/"playlistId":"([a-zA-Z0-9_-]+)"/);
+            if (fallbackId) candidates.push({ id: fallbackId[1], title: q, score: 1 });
+          }
+        } catch {}
+      }
+
+      // Strategy C: Search channel -> scrape channel /playlists page for matching series
+      if (candidates.length === 0 && qTokens.length >= 2) {
+        try {
+          const chQuery = qTokens.slice(0, 2).join(" ");
+          const chFound = await Promise.race([
+            playdl.search(chQuery, { limit: 1, source: { youtube: "channel" } }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
+          ]);
+          const chId = chFound?.[0]?.id;
+          if (chId) {
+            const chHtml = await fetch(`https://www.youtube.com/channel/${chId}/playlists`, {
+              headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9" },
+              signal: AbortSignal.timeout(7000),
+            }).then((r) => r.text());
+            const chPlRegex = /"playlistId":"([a-zA-Z0-9_-]+)"[\s\S]{0,500}?"title":\{"(?:simpleText|runs":\[\{"text"): ?"([^"]+)"/g;
+            let m;
+            while ((m = chPlRegex.exec(chHtml)) !== null) {
+              candidates.push({ id: m[1], title: m[2], score: scoreCandidate(m[2]) });
+            }
+          }
+        } catch {}
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const chosen = candidates[0];
+
+    if (chosen) {
+      const playlistUrl = `https://www.youtube.com/playlist?list=${chosen.id}`;
+      const localPort = PORT;
+      try {
+        const infoRes = await fetch(
+          `http://127.0.0.1:${localPort}/api/media-info?url=${encodeURIComponent(playlistUrl)}`,
+          { signal: AbortSignal.timeout(15000) }
+        );
+        const infoJson = await infoRes.json();
+        if (infoRes.ok && Array.isArray(infoJson?.tracks) && infoJson.tracks.length > 0) {
+          return res.json({
+            ok: true,
+            playlistId: chosen.id,
+            playlistUrl,
+            name: infoJson.name || chosen.title || q,
+            trackCount: infoJson.tracks.length,
+            tracks: infoJson.tracks,
+          });
+        }
+      } catch {}
+    }
+
+    // Strategy D: Fallback to YouTube video search if no playlist container found
+    const ytVideos = await Promise.race([
+      playdl.search(q, { limit: 15, source: { youtube: "video" } }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 7000)),
+    ]).catch(() => []);
+
+    if (Array.isArray(ytVideos) && ytVideos.length > 0) {
+      const tracks = ytVideos
+        .filter((v) => v.id)
+        .map((v) => ({
+          title: v.title || "YouTube Video",
+          artist: v.channel?.name || "YouTube",
+          thumbnail: v.thumbnails?.at(-1)?.url || `https://img.youtube.com/vi/${v.id}/hqdefault.jpg`,
+          duration: v.durationInSec || 0,
+          youtubeId: v.id,
+          streamUrl: `/api/stream?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${v.id}`)}`,
+        }));
+      return res.json({
+        ok: true,
+        playlistId: `search_${Date.now()}`,
+        playlistUrl: `https://www.youtube.com/watch?v=${tracks[0].youtubeId}`,
+        name: q,
+        trackCount: tracks.length,
+        tracks,
+      });
+    }
+
+    return res.status(404).json({ error: `No YouTube playlist or videos found for "${q}"` });
+  } catch (err) {
+    console.error("[YT Playlist Search Error]:", err);
+    return res.status(500).json({ error: err.message || "Playlist search failed" });
+  }
+});
+
 // 4. Media information (Playlist & Single Video URL fetcher)
 app.get("/api/media-info", async (req, res) => {
   const url = ((req.query.url) || "").trim();
@@ -3777,6 +3929,42 @@ app.get("/api/pyq/question", async (req, res) => {
   } catch (e) {
     console.error("[PYQ Permalink Question Error]:", e);
     res.status(500).json({ error: e.message || "Failed to load question" });
+  }
+});
+
+// 5.5 Autonomous Internet & Research Agent Tool Endpoints
+app.get("/api/agent/tools", (_req, res) => {
+  res.json({ tools: AGENT_TOOL_DEFINITIONS });
+});
+
+app.get("/api/agent/metrics", (_req, res) => {
+  res.json({ ok: true, metrics: getAgentMetrics() });
+});
+
+app.post("/api/agent/tool", async (req, res) => {
+  try {
+    const { tool, args } = req.body || {};
+    if (!tool || typeof tool !== "string") {
+      return res.status(400).json({ ok: false, error: "Missing 'tool' name" });
+    }
+    if (args !== undefined && (typeof args !== "object" || args === null || Array.isArray(args))) {
+      return res.status(400).json({ ok: false, error: "'args' must be a JSON object" });
+    }
+    const data = await executeAgentTool(tool, args || {});
+    return res.json({
+      ok: true,
+      tool,
+      retrievedAt: new Date().toISOString(),
+      data,
+    });
+  } catch (err) {
+    console.error(`[Agent Tool Error] ${req.body?.tool}:`, err);
+    return res.status(400).json({
+      ok: false,
+      tool: req.body?.tool || null,
+      retrievedAt: new Date().toISOString(),
+      error: err.message || "Tool execution failed",
+    });
   }
 });
 

@@ -211,6 +211,18 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem("jee_playlists", JSON.stringify(toSave));
   }, [playlists]);
 
+  // ── Live sync when external tools (e.g. AI agent) update jee_playlists ──
+  useEffect(() => {
+    const onExternalPlaylistsChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ key?: string }>).detail;
+      if (detail?.key && detail.key !== "jee_playlists") return;
+      const latest = loadPlaylistsFromStorage();
+      setPlaylists(prev => (JSON.stringify(prev) === JSON.stringify(latest) ? prev : latest));
+    };
+    window.addEventListener("jee-app-data-changed", onExternalPlaylistsChange);
+    return () => window.removeEventListener("jee-app-data-changed", onExternalPlaylistsChange);
+  }, []);
+
   // ── Audio element setup ───────────────────────────────────────────────────
   useEffect(() => {
     const audio = new Audio();
@@ -992,6 +1004,88 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     setRepeatMode(prev => (prev === "none" ? "all" : prev === "all" ? "one" : "none"));
 
   const getAudioElement = () => audioRef.current;
+
+  useEffect(() => {
+    const onMusicControl = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          command?: string;
+          song?: Song;
+          playlistId?: string;
+          volume?: number;
+          delta?: number;
+          positionSec?: number;
+          loopAB?: [number, number] | null;
+          repeatMode?: "none" | "one" | "all";
+          shuffle?: boolean;
+        }>
+      ).detail;
+      if (!detail?.command) return;
+      switch (detail.command) {
+        case "play":
+          if (detail.song) playSong(detail.song, detail.playlistId);
+          else if (!isPlaying) togglePlay();
+          break;
+        case "toggle":
+        case "pause":
+          if (detail.command === "pause" && !isPlaying) break;
+          togglePlay();
+          break;
+        case "stop":
+          stopMusic();
+          break;
+        case "next":
+          nextSong();
+          break;
+        case "prev":
+          prevSong();
+          break;
+        case "set_volume":
+          if (typeof detail.volume === "number") {
+            setVolume(Math.max(0, Math.min(1, detail.volume)));
+          }
+          break;
+        case "volume_delta":
+          if (typeof detail.delta === "number") {
+            setVolume(Math.max(0, Math.min(1, volume + detail.delta)));
+          }
+          break;
+        case "mute":
+          toggleMute();
+          break;
+        case "shuffle":
+          if (typeof detail.shuffle === "boolean") {
+            if (detail.shuffle !== isShuffle) toggleShuffle();
+          } else {
+            toggleShuffle();
+          }
+          break;
+        case "repeat":
+          if (detail.repeatMode) {
+            setRepeatMode(detail.repeatMode);
+          } else {
+            toggleRepeat();
+          }
+          break;
+        case "loop_ab":
+          setLoopAB(detail.loopAB ?? null);
+          break;
+        case "seek_delta":
+          if (typeof detail.delta === "number") {
+            const target = Math.max(0, Math.min(duration || 99999, progress + detail.delta));
+            seek(target);
+          }
+          break;
+        case "seek_to":
+          if (typeof detail.positionSec === "number") {
+            seek(Math.max(0, detail.positionSec));
+          }
+          break;
+      }
+    };
+    window.addEventListener("jee-music-control", onMusicControl);
+    return () => window.removeEventListener("jee-music-control", onMusicControl);
+  }, [playSong, togglePlay, stopMusic, nextSong, prevSong, setVolume, volume, toggleMute, isShuffle, toggleShuffle, toggleRepeat, setLoopAB, seek, progress, duration, isPlaying]);
 
   return (
     <MusicContext.Provider

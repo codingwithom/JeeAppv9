@@ -116,6 +116,17 @@ export function WaterProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [day]);
 
+  // Live sync when external tools (e.g. AI agent) update water state/settings
+  useEffect(() => {
+    const onAppDataChanged = (e: Event) => {
+      const key = (e as CustomEvent<{ key?: string }>).detail?.key;
+      if (key === SETTINGS_KEY) setSettings(loadSettings());
+      if (key === DAY_KEY) setDay(loadDayState());
+    };
+    window.addEventListener("jee-app-data-changed", onAppDataChanged);
+    return () => window.removeEventListener("jee-app-data-changed", onAppDataChanged);
+  }, []);
+
   // Tick every second to check day rollover & reminder countdown
   useEffect(() => {
     const t = setInterval(() => {

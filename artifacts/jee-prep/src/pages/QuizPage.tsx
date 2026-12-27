@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import AIEngin from "./AIEngin";
+import { fetchOpenRouterChatWithFailover, hasOpenRouterApiKey, getModelsForCategory } from "@/utils/openrouter";
 import {
   BrainCircuit,
   Settings,
@@ -407,9 +408,7 @@ class QuizGeneratorManager {
   }) {
     const { sources, difficulty, finalQuestionCount, readMediaAsArrayBuffer, availablePdfs, availableVideos, model, useFree, brief, subjectsList } = params;
 
-    const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-    
-    if (!apiKey) {
+    if (!hasOpenRouterApiKey()) {
       alert("Please set your OpenRouter API Key first in the Engine Settings or Admin Panel!");
       return;
     }
@@ -732,19 +731,8 @@ class QuizGeneratorManager {
             
             let success = false;
             
-            // Prioritize the requested models first, with standard fallbacks
-            const modelsToTry = [
-               "meta-llama/llama-3.3-70b-instruct:free",
-               "qwen/qwen-2.5-coder-32b-instruct:free",
-               "openai/gpt-oss-120b:free",
-               "openai/gpt-oss-20b:free",
-               "z-ai/glm-4.5-air:free",
-               "nvidia/nemotron-3.5-content-safety:free",
-               "nvidia/nemotron-3-ultra-550b-a55b:free",
-               "nousresearch/hermes-3-llama-3.1-405b:free",
-               "moonshotai/kimi-k2.6:free",
-               "google/gemma-2-9b-it:free"
-            ];
+            // Prioritize toolcall & chat models for structured JSON quiz generation
+            const modelsToTry = getModelsForCategory("toolcall");
             
             const uniqueModels = Array.from(new Set(modelsToTry));
             
@@ -760,58 +748,17 @@ class QuizGeneratorManager {
                      payload.plugins = [{ id: "web", max_results: 5 }];
                    }
 
-                   let response;
+                   let data: any;
                    try {
-                     response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-                       method: "POST",
-                       headers: {
-                         "Authorization": `Bearer ${apiKey.trim()}`,
-                         "HTTP-Referer": window.location.href, 
-                         "X-Title": "StudE", 
-                         "Content-Type": "application/json"
-                       },
-                       body: JSON.stringify(payload),
-                       signal
-                     });
-                   } catch (e: any) {
-                     if (e.name === "AbortError") throw e;
-                     response = await fetch(`https://corsproxy.io/?${encodeURIComponent("https://openrouter.ai/api/v1/chat/completions")}`, {
-                       method: "POST",
-                       headers: {
-                         "Authorization": `Bearer ${apiKey.trim()}`,
-                         "HTTP-Referer": window.location.href, 
-                         "X-Title": "StudE", 
-                         "Content-Type": "application/json"
-                       },
-                       body: JSON.stringify(payload),
-                       signal
-                     });
-                   }
-
-                   if (!response.ok) {
-                     const errData = await response.json().catch(() => ({}));
-                     let errorMsg = response.statusText || String(response.status);
-                     let errorCode = response.status;
-                     if (errData.error?.message) errorMsg = errData.error.message;
-                     if (errData.error?.code) errorCode = errData.error.code;
-
-                     const isCreditExhaustedError = (status: number, message: string) => {
-                       const msg = message.toLowerCase();
-                       return status === 402 || 
-                              msg.includes("credit") || 
-                              msg.includes("balance") || 
-                              msg.includes("insufficient funds") || 
-                              msg.includes("insufficient balance") || 
-                              msg.includes("payment required");
-                     };
-
-                     if (isCreditExhaustedError(errorCode, errorMsg)) {
-                        throw new Error(`CREDIT_EXHAUSTED: ${errorMsg}`);
+                     const result = await fetchOpenRouterChatWithFailover(payload, { signal });
+                     data = result.data;
+                   } catch (apiErr: any) {
+                     if (apiErr?.isCreditExhausted) {
+                       throw new Error(`CREDIT_EXHAUSTED: ${apiErr.message}`);
                      }
-                     throw new Error(`OpenRouter Error (${modelName}): ${errorMsg}`);
+                     throw apiErr;
                    }
 
-                   const data = await response.json();
                    const rawText = data.choices?.[0]?.message?.content || "[]";
                    const parsed = extractJson(rawText);
 
@@ -1231,8 +1178,7 @@ function AIQuizInterface({ onBack }: { onBack?: () => void }) {
       [idx]: { text: "", loading: true }
     }));
 
-    const apiKey = localStorage.getItem("jee_openrouter_api_key") || "";
-    if (!apiKey) {
+    if (!hasOpenRouterApiKey()) {
       setAiExplanations(prev => ({
         ...prev,
         [idx]: { text: "", loading: false, error: "OpenRouter API Key is missing. Please configure it in the Admin Panel." }
@@ -1240,11 +1186,7 @@ function AIQuizInterface({ onBack }: { onBack?: () => void }) {
       return;
     }
 
-    const explanationModels = [
-      "nousresearch/hermes-3-llama-3.1-405b:free",
-      "google/gemma-4-31b-it:free",
-      "meta-llama/llama-3.3-70b-instruct:free"
-    ];
+    const explanationModels = getModelsForCategory("chat");
 
     const promptText = `You are a world-class IIT JEE teacher and expert evaluator. 
 Provide a comprehensive, mathematically rigorous, and step-by-step explanation for the following JEE question.
@@ -1287,36 +1229,7 @@ Respond with ONLY the markdown explanation. Do not wrap it in JSON or HTML. Star
           messages: [{ role: "user", content: promptText }]
         };
 
-        let response;
-        try {
-          response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              "Authorization": `Bearer ${apiKey.trim()}`,
-              "HTTP-Referer": window.location.href, 
-              "X-Title": "StudE", 
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify(payload)
-          });
-        } catch (e: any) {
-          response = await fetch(`https://corsproxy.io/?${encodeURIComponent("https://openrouter.ai/api/v1/chat/completions")}`, {
-            method: "POST",
-            headers: {
-              "Authorization": `Bearer ${apiKey.trim()}`,
-              "HTTP-Referer": window.location.href, 
-              "X-Title": "StudE", 
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify(payload)
-          });
-        }
-
-        if (!response.ok) {
-          throw new Error(`Failed with status ${response.status}`);
-        }
-
-        const data = await response.json();
+        const { data } = await fetchOpenRouterChatWithFailover(payload);
         const text = data.choices?.[0]?.message?.content;
         if (text) {
           setAiExplanations(prev => ({
@@ -1633,7 +1546,7 @@ Respond with ONLY the markdown explanation. Do not wrap it in JSON or HTML. Star
               className="space-y-8"
             >
               {/* Warnings */}
-              {!localStorage.getItem("jee_openrouter_api_key") && (
+              {!hasOpenRouterApiKey() && (
                 <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 flex items-start gap-3 text-sm font-semibold">
                    <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
                    <div>
@@ -1820,7 +1733,7 @@ Respond with ONLY the markdown explanation. Do not wrap it in JSON or HTML. Star
               <div className="flex justify-end pt-2">
                 <Button
                   onClick={handleStartAnalysis}
-                  disabled={totalSources === 0 || !localStorage.getItem("jee_openrouter_api_key")}
+                  disabled={totalSources === 0 || !hasOpenRouterApiKey()}
                   size="lg"
                   className="gap-2 h-14 px-8 rounded-2xl text-base font-bold shadow-xl shadow-primary/25"
                 >
@@ -2506,6 +2419,24 @@ Respond with ONLY the markdown explanation. Do not wrap it in JSON or HTML. Star
 
 export default function QuizPage() {
   const [activeTab, setActiveTab] = useState<"select" | "chat" | "quiz" | "engin">("select");
+
+  useEffect(() => {
+    try {
+      const pending = window.sessionStorage.getItem("jee_pending_quiz_tab");
+      if (pending === "select" || pending === "chat" || pending === "quiz" || pending === "engin") {
+        window.sessionStorage.removeItem("jee_pending_quiz_tab");
+        setActiveTab(pending);
+      }
+    } catch {}
+    const onSetTab = (e: Event) => {
+      const tab = (e as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tab === "select" || tab === "chat" || tab === "quiz" || tab === "engin") {
+        setActiveTab(tab);
+      }
+    };
+    window.addEventListener("jee-quiz-set-tab", onSetTab);
+    return () => window.removeEventListener("jee-quiz-set-tab", onSetTab);
+  }, []);
 
   if (activeTab === "select") {
     return (

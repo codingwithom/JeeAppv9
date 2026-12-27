@@ -636,6 +636,18 @@ export interface YouTubeSearchResult {
   thumbnail: string;
 }
 
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response;
+  } finally {
+    clearTimeout(id);
+  }
+}
+
 /**
  * Searches for YouTube videos across multi-tiered public providers and CORS proxies.
  * Returns up to 50 parsed videos.
@@ -643,15 +655,6 @@ export interface YouTubeSearchResult {
 export async function searchYouTubeVideos(query: string): Promise<YouTubeSearchResult[]> {
   const q = encodeURIComponent(query.trim());
   if (!q) return [];
-
-  const fetchWithTimeout = async (url: string, timeoutMs: number) => {
-    const controller = new AbortController();
-    const id = setTimeout(() => controller.abort(), timeoutMs);
-    const response = await fetch(url, { signal: controller.signal });
-    clearTimeout(id);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response;
-  };
 
   const fetchPiped = async (instance: string): Promise<YouTubeSearchResult[]> => {
     const res = await fetchWithTimeout(`${instance}/search?q=${q}&filter=all`, 4500);
@@ -804,4 +807,135 @@ export async function searchYouTubeVideos(query: string): Promise<YouTubeSearchR
   }
 
   throw new Error("No search results found.");
+}
+
+export interface VideoChapterItem {
+  title: string;
+  timeSec: number;
+  timeLabel: string;
+}
+
+function formatChapterTimestamp(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  return `${m}:${String(rem).padStart(2, "0")}`;
+}
+
+/**
+ * Parse multiline description / user-pasted chapter timestamps (handles leading/trailing timestamps & emojis).
+ */
+export function parseChapterTimestampsText(text: string): VideoChapterItem[] {
+  const map = new Map<number, VideoChapterItem>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\u00A0/g, " ").trim();
+    if (!line || /https?:\/\//i.test(line)) continue;
+    const fwd = line.match(/^(?:[^\w\d\r\n]*|\d+[.)]\s*)?[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?(?:[\s\-–—:|]+)(.+)$/);
+    const rev = !fwd ? line.match(/^(.+?)[\s\-–—:|]+[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?$/) : null;
+    const tsStr = fwd ? fwd[1] : rev ? rev[2] : "";
+    const rawTitle = (fwd ? fwd[2] : rev ? rev[1] : "").replace(/^[\s\-–—:|]+|[\s\-–—:|]+$/g, "").trim();
+    if (!tsStr || !rawTitle || rawTitle.length < 2 || rawTitle.length > 160) continue;
+    const parts = tsStr.split(":").map(Number);
+    if (parts.some(isNaN)) continue;
+    const timeSec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+    if (!map.has(timeSec)) {
+      map.set(timeSec, { title: rawTitle, timeSec, timeLabel: formatChapterTimestamp(timeSec) });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.timeSec - b.timeSec);
+}
+
+function extractChaptersFromYouTubeHtml(html: string): VideoChapterItem[] {
+  const map = new Map<number, VideoChapterItem>();
+  const decodeStr = (s: string) => {
+    try { return JSON.parse(`"${s}"`); } catch {
+      return s.replace(/\\u0026/g, "&").replace(/\\u003c/g, "<").replace(/\\u003e/g, ">").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+    }
+  };
+  const chRegex = /"(?:chapterRenderer|macroMarkersListItemRenderer)":\{"title":\{"(?:simpleText":"((?:\\.|[^"\\])+)"\}|runs":\[\{"text":"((?:\\.|[^"\\])+)"\}\]\})[\s\S]{0,450}?"timeRangeStartMillis":(\d+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = chRegex.exec(html)) !== null) {
+    const title = decodeStr(m[1] || m[2] || "").trim();
+    const timeSec = Math.floor(Number(m[3]) / 1000);
+    if (title && !map.has(timeSec)) {
+      map.set(timeSec, { title, timeSec, timeLabel: formatChapterTimestamp(timeSec) });
+    }
+  }
+  if (map.size < 2) {
+    const descMatch =
+      html.match(/"attributedDescription":\{"content":"((?:\\.|[^"\\])*)"/) ||
+      html.match(/"shortDescription":"((?:\\.|[^"\\])*)"/) ||
+      html.match(/"description":\{"simpleText":"((?:\\.|[^"\\])*)"/);
+    if (descMatch) {
+      for (const ch of parseChapterTimestampsText(decodeStr(descMatch[1]))) {
+        if (!map.has(ch.timeSec)) map.set(ch.timeSec, ch);
+      }
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.timeSec - b.timeSec);
+}
+
+/**
+ * Pure client-side fallback extractor for YouTube video chapters when /api/yt-chapters is unavailable.
+ */
+export async function fetchYouTubeChaptersClientSide(videoId: string): Promise<VideoChapterItem[]> {
+  const cleanId = videoId.trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(cleanId)) return [];
+
+  const watchUrl = `https://www.youtube.com/watch?v=${cleanId}&hl=en`;
+  const pipedInstances = getPipedInstances().slice(0, 3);
+  const invidiousInstances = (await getInvidiousInstances()).slice(0, 3);
+
+  const fetchPipedChapters = async (instance: string): Promise<VideoChapterItem[]> => {
+    const res = await fetchWithTimeout(`${instance}/streams/${cleanId}`, 5500);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list: VideoChapterItem[] = Array.isArray(data?.chapters)
+      ? data.chapters
+          .filter((c: any) => typeof c?.title === "string" && typeof c?.start === "number")
+          .map((c: any) => ({
+            title: cleanTitleString(c.title),
+            timeSec: Math.max(0, Math.floor(c.start)),
+            timeLabel: formatChapterTimestamp(c.start),
+          }))
+      : [];
+    if (list.length > 0) return list;
+    if (typeof data?.description === "string") {
+      const fromDesc = parseChapterTimestampsText(data.description);
+      if (fromDesc.length > 0) return fromDesc;
+    }
+    throw new Error("No chapters in Piped stream");
+  };
+
+  const fetchInvidiousChapters = async (instance: string): Promise<VideoChapterItem[]> => {
+    const res = await fetchWithTimeout(`${instance}/api/v1/videos/${cleanId}`, 5500);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (typeof data?.description === "string") {
+      const fromDesc = parseChapterTimestampsText(data.description);
+      if (fromDesc.length > 0) return fromDesc;
+    }
+    throw new Error("No chapters in Invidious video");
+  };
+
+  const fetchHtmlChapters = async (proxyUrl: string, type: "allorigins" | "text"): Promise<VideoChapterItem[]> => {
+    const html = await fetchWithProxy(proxyUrl, type);
+    const list = extractChaptersFromYouTubeHtml(html);
+    if (list.length > 0) return list;
+    throw new Error("No chapters in HTML");
+  };
+
+  try {
+    return await raceSuccessful<VideoChapterItem[]>([
+      fetchHtmlChapters(`https://api.allorigins.win/raw?url=${encodeURIComponent(watchUrl)}`, "text"),
+      fetchHtmlChapters(`https://corsproxy.io/?url=${encodeURIComponent(watchUrl)}`, "text"),
+      fetchHtmlChapters(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(watchUrl)}`, "text"),
+      ...pipedInstances.map(fetchPipedChapters),
+      ...invidiousInstances.map(fetchInvidiousChapters),
+    ]);
+  } catch {
+    return [];
+  }
 }

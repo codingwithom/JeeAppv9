@@ -4,7 +4,13 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { useVideoContext, VideoMiniState } from "@/context/VideoContext";
 import { useAppContext } from "@/context/AppContext";
-import { fetchPlaylistClientSide, fetchVideoMetadataClientSide, searchYouTubeVideos } from "@/utils/search";
+import {
+  fetchPlaylistClientSide,
+  fetchVideoMetadataClientSide,
+  fetchYouTubeChaptersClientSide,
+  parseChapterTimestampsText,
+  searchYouTubeVideos,
+} from "@/utils/search";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -1739,29 +1745,47 @@ export default function VideoPage() {
   const chapterStorageKey = activeYtChapterId
     ? `yt:${activeYtChapterId}`
     : (activeLeafId ? `leaf:${activeLeafId}` : null);
+  const attemptedChapterKeysRef = useRef<Set<string>>(new Set());
 
   // Auto-fetch YouTube chapters/timestamps whenever a YouTube video (single or playlist item) is active
   useEffect(() => {
     if (!activeYtChapterId || !chapterStorageKey) return;
     if (customChaptersMap[chapterStorageKey] || fetchedChaptersMap[chapterStorageKey]) return;
+    if (attemptedChapterKeysRef.current.has(chapterStorageKey)) return;
+    attemptedChapterKeysRef.current.add(chapterStorageKey);
 
     let cancelled = false;
     setChaptersLoading(true);
-    fetch(`/api/yt-chapters?videoId=${encodeURIComponent(activeYtChapterId)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (cancelled) return;
-        const list: VideoChapter[] = Array.isArray(data?.chapters) ? data.chapters : [];
-        setFetchedChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: list }));
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFetchedChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: [] }));
+    (async () => {
+      let list: VideoChapter[] = [];
+      let apiSucceeded = false;
+      try {
+        const res = await fetch(`/api/yt-chapters?videoId=${encodeURIComponent(activeYtChapterId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.ok !== false && Array.isArray(data?.chapters)) {
+            apiSucceeded = true;
+            list = data.chapters;
+          }
         }
-      })
-      .finally(() => {
-        if (!cancelled) setChaptersLoading(false);
-      });
+      } catch {
+        // Fall through to client-side proxy/mirror extractor
+      }
+
+      if (!cancelled && (!apiSucceeded || list.length === 0)) {
+        const clientChapters = await fetchYouTubeChaptersClientSide(activeYtChapterId);
+        if (clientChapters.length > 0) {
+          list = clientChapters;
+        }
+      }
+
+      if (!cancelled) {
+        if (apiSucceeded || list.length > 0) {
+          setFetchedChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: list }));
+        }
+        setChaptersLoading(false);
+      }
+    })();
 
     return () => {
       cancelled = true;
@@ -1795,20 +1819,9 @@ export default function VideoPage() {
 
   const handleSavePastedChapters = () => {
     if (!chapterStorageKey) return;
-    const parsed: VideoChapter[] = [];
-    const seen = new Set<number>();
-    for (const line of pasteChaptersText.split(/\r?\n/)) {
-      const m = line.match(/(?:^|[\s([\-•*])((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[\s)\]\-–—:|]+)(.+)$/);
-      if (!m) continue;
-      const parts = m[1].split(":").map(Number);
-      const timeSec = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
-      const title = m[2].replace(/^[\s\-–—:|]+/, "").trim();
-      if (title && !seen.has(timeSec)) {
-        seen.add(timeSec);
-        parsed.push({ title, timeSec, timeLabel: formatTime(timeSec) });
-      }
-    }
+    const parsed = parseChapterTimestampsText(pasteChaptersText);
     if (parsed.length > 0) {
+      const seen = new Set(parsed.map((c) => c.timeSec));
       const merged = [...activeChapters.filter((c) => !seen.has(c.timeSec)), ...parsed].sort((a, b) => a.timeSec - b.timeSec);
       setCustomChaptersMap((prev) => ({ ...prev, [chapterStorageKey]: merged }));
     }
@@ -4983,6 +4996,19 @@ export default function VideoPage() {
                             ) : (
                               <div
                                 className="relative group cursor-pointer py-1"
+                                onPointerMove={(e) => {
+                                  if (!duration) return;
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                  const hoverSec = pct * duration;
+                                  let chTitle: string | undefined;
+                                  for (const ch of activeChapters) {
+                                    if (ch.timeSec <= hoverSec) chTitle = ch.title;
+                                    else break;
+                                  }
+                                  setHoverSeekInfo({ pct: pct * 100, timeSec: hoverSec, chapter: chTitle });
+                                }}
+                                onPointerLeave={() => setHoverSeekInfo(null)}
                                 onMouseMove={(e) => {
                                   if (!duration) return;
                                   const rect = e.currentTarget.getBoundingClientRect();
@@ -5025,7 +5051,7 @@ export default function VideoPage() {
                                         <span
                                           key={`${ch.timeSec}-${idx}`}
                                           title={`${ch.timeLabel} · ${ch.title}`}
-                                          className="absolute top-0 bottom-0 w-[2px] bg-black/75 dark:bg-white/80 z-10 pointer-events-none"
+                                          className="absolute top-0 bottom-0 w-[2px] bg-white/90 shadow-[0_0_2px_rgba(0,0,0,0.85)] z-10 pointer-events-none"
                                           style={{ left: `${leftPct}%` }}
                                         />
                                       );
@@ -5074,7 +5100,7 @@ export default function VideoPage() {
                                   type="button"
                                   onClick={() => setShowChaptersPanel((p) => !p)}
                                   className={cn(
-                                    "hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium truncate max-w-[200px] transition-colors cursor-pointer",
+                                    "inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md text-[11px] font-medium truncate max-w-[115px] sm:max-w-[200px] transition-colors cursor-pointer",
                                     isFullscreen
                                       ? "bg-white/10 text-white/90 hover:bg-white/20"
                                       : "bg-primary/10 text-primary hover:bg-primary/20"
@@ -5089,7 +5115,7 @@ export default function VideoPage() {
           <button
             onClick={() => setShowChaptersPanel((p) => !p)}
             className={cn(
-              "p-1.5 rounded-lg transition-colors",
+              "inline-flex items-center gap-1 px-1.5 py-1 rounded-lg transition-colors",
               showChaptersPanel
                 ? "text-primary bg-primary/15"
                 : isFullscreen
@@ -5099,6 +5125,7 @@ export default function VideoPage() {
             title={`Chapters & Timestamps (${activeChapters.length})`}
           >
             <Clock className="h-3.5 w-3.5" />
+            <span className="text-[10px] font-bold tabular-nums leading-none">{activeChapters.length}</span>
           </button>
         )}
         {hasPlaylist && (

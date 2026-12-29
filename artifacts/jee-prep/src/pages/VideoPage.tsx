@@ -1612,6 +1612,7 @@ export default function VideoPage() {
   const audioChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const playerContainerRef = useRef<HTMLDivElement>(null);
+  const [playerBoxSize, setPlayerBoxSize] = useState<{ w: number; h: number } | null>(null);
   const fsContainerRef = useRef<HTMLDivElement>(null);
   const volumeObjRef = useRef(volume);
   const mutedObjRef = useRef(muted);
@@ -1634,6 +1635,28 @@ export default function VideoPage() {
       }
     };
   }, []);
+
+  // Measure playerContainerRef so the YouTube 16:9 viewport crops out YT chrome without cropping video frames
+  useEffect(() => {
+    const el = playerContainerRef.current;
+    if (!el) return;
+    const update = () => {
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (!cw || !ch) return;
+      let w = cw;
+      let h = Math.round((cw * 9) / 16);
+      if (h > ch) {
+        h = ch;
+        w = Math.round((ch * 16) / 9);
+      }
+      setPlayerBoxSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activeLeafId, videoType, isMiniPlayer, isFullscreen, showNotes, showPlaylistPanel, showChaptersPanel]);
 
   // Keep refs in sync
   useEffect(() => {
@@ -2225,7 +2248,6 @@ export default function VideoPage() {
   const ytTriedNocookieRef = useRef<Set<string>>(new Set());
   const ytReadyRef = useRef(false);
   const ytWantPlayRef = useRef(false);
-  const ytHideOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ytRetryCount, setYtRetryCount] = useState(0);
   const [ytHasStarted, setYtHasStarted] = useState(false);
   const [ytCoverVisible, setYtCoverVisible] = useState(true);
@@ -2237,10 +2259,6 @@ export default function VideoPage() {
     setYtHasStarted(false);
     setYtCoverVisible(true);
     setYtBuffering(false);
-    if (ytHideOverlayTimerRef.current) {
-      clearTimeout(ytHideOverlayTimerRef.current);
-      ytHideOverlayTimerRef.current = null;
-    }
     if (videoType !== "youtube" || !videoSrc) return;
     const videoId = getYouTubeId(videoSrc);
     if (!videoId) return;
@@ -2311,20 +2329,13 @@ export default function VideoPage() {
               setYtHasStarted(true);
               setYtBuffering(false);
               setDuration(e.target.getDuration() || 0);
-              if (ytHideOverlayTimerRef.current) clearTimeout(ytHideOverlayTimerRef.current);
-              ytHideOverlayTimerRef.current = setTimeout(() => {
-                if (!cancelled) setYtCoverVisible(false);
-              }, 450);
+              setYtCoverVisible(false);
             } else if (e.data === YT.BUFFERING) {
               setYtBuffering(true);
             } else if (e.data === YT.PAUSED || e.data === YT.ENDED) {
-              if (ytHideOverlayTimerRef.current) {
-                clearTimeout(ytHideOverlayTimerRef.current);
-                ytHideOverlayTimerRef.current = null;
-              }
               setIsPlaying(false);
               setYtBuffering(false);
-              setYtCoverVisible(true);
+              setYtCoverVisible(false);
             }
           },
           onError: (e: any) => {
@@ -2352,10 +2363,6 @@ export default function VideoPage() {
     return () => {
       cancelled = true;
       ytReadyRef.current = false;
-      if (ytHideOverlayTimerRef.current) {
-        clearTimeout(ytHideOverlayTimerRef.current);
-        ytHideOverlayTimerRef.current = null;
-      }
       if (ytPlayerRef.current) {
         try { ytPlayerRef.current.destroy(); } catch {}
         ytPlayerRef.current = null;
@@ -2439,6 +2446,9 @@ export default function VideoPage() {
       if (ytPlayerRef.current && ytReadyRef.current && typeof ytPlayerRef.current.getPlayerState === "function") {
         const state = ytPlayerRef.current.getPlayerState();
         if (state === 1 && typeof ytPlayerRef.current.pauseVideo === "function") {
+          setIsPlaying(false);
+          setYtBuffering(false);
+          setYtCoverVisible(false);
           ytPlayerRef.current.pauseVideo();
         } else if (typeof ytPlayerRef.current.playVideo === "function") {
           setYtBuffering(true);
@@ -2450,7 +2460,10 @@ export default function VideoPage() {
       }
     } else if (videoRef.current) {
       if (videoRef.current.paused) videoRef.current.play().catch(() => {});
-      else videoRef.current.pause();
+      else {
+        setIsPlaying(false);
+        videoRef.current.pause();
+      }
     }
   }, [videoType]);
 
@@ -4799,20 +4812,6 @@ export default function VideoPage() {
                     ref={playerContainerRef}
                     className="flex-1 relative flex items-center justify-center overflow-hidden"
                   >
-                    {/* Title overlay - Responsive text */}
-                    {videoType && (
-                      <div className="absolute top-0 left-0 right-0 z-20 flex flex-col sm:flex-row items-start sm:items-center gap-2 px-2 sm:px-3 py-2 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
-                        <span className="text-white text-xs sm:text-sm font-semibold truncate">
-                          {videoTitle}
-                        </span>
-                        {getSourceLabel(videoType, videoSrc) && (
-                          <span className="text-white/50 text-[10px] shrink-0">
-                            — {getSourceLabel(videoType, videoSrc)}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
                     {!videoType && (
                       <div className="text-center text-white/60 p-4 flex flex-col items-center">
                         <Section3DAccent variant="video" size={84} className="mb-2" />
@@ -4868,23 +4867,34 @@ export default function VideoPage() {
                       />
                     )}
 
-                    {/* YouTube Player with clean cover (hides title, share, more videos & YT button when unstarted/paused) */}
+                    {/* YouTube Player: 16:9 viewport with oversized vertical crop so YT title, watermark & pause chrome stay outside the frame */}
                     {videoType === "youtube" && (() => {
                       const activeYtId = videoSrc ? getYouTubeId(videoSrc) : null;
+                      const boxStyle: React.CSSProperties = playerBoxSize
+                        ? { width: `${playerBoxSize.w}px`, height: `${playerBoxSize.h}px` }
+                        : { width: "100%", height: "100%" };
+                      const boxH = playerBoxSize?.h || 420;
+                      const cropPad = Math.min(240, Math.max(72, Math.round(boxH * 0.38)));
                       return (
-                        <div className="relative w-full h-full bg-black">
-                          <div className="w-full h-full pointer-events-none">
-                            <div ref={ytDivRef} className="w-full h-full" />
-                          </div>
-                          {/* Cover YouTube chrome while unstarted, buffering before play, or paused */}
+                        <div
+                          className="relative bg-black overflow-hidden shrink-0"
+                          style={boxStyle}
+                        >
+                          {/* Oversized vertical crop pushes YouTube's top title/fade and bottom watermark/pause shelf outside overflow-hidden */}
                           <div
-                            className={cn(
-                              "absolute inset-0 z-[15] flex items-center justify-center transition-opacity duration-300 pointer-events-none",
-                              ytCoverVisible ? "opacity-100" : "opacity-0",
-                              !ytHasStarted ? "bg-black" : "bg-black/90 backdrop-blur-sm",
-                            )}
+                            className="absolute pointer-events-none select-none"
+                            style={{
+                              top: `-${cropPad}px`,
+                              left: "-1%",
+                              width: "102%",
+                              height: `calc(100% + ${cropPad * 2}px)`,
+                            }}
                           >
-                            {!ytHasStarted && activeYtId && (
+                            <div ref={ytDivRef} className="w-full h-full pointer-events-none" />
+                          </div>
+                          {/* Thumbnail cover only before first play (no play/pause icon or dark dim); hides instantly */}
+                          {!ytHasStarted && ytCoverVisible && activeYtId && (
+                            <div className="absolute inset-0 z-[15] pointer-events-none bg-black">
                               <img
                                 src={`https://img.youtube.com/vi/${activeYtId}/maxresdefault.jpg`}
                                 onError={(e) => {
@@ -4894,17 +4904,10 @@ export default function VideoPage() {
                                   }
                                 }}
                                 alt=""
-                                className="absolute inset-0 w-full h-full object-cover opacity-80"
+                                className="absolute inset-0 w-full h-full object-cover"
                               />
-                            )}
-                            <div className="relative z-10 w-16 h-16 rounded-full bg-black/75 border border-white/20 flex items-center justify-center shadow-2xl">
-                              {ytBuffering ? (
-                                <Loader2 className="h-7 w-7 text-white animate-spin" />
-                              ) : (
-                                <Play className="h-7 w-7 text-white fill-white ml-1" />
-                              )}
                             </div>
-                          </div>
+                          )}
                           {/* Transparent overlay to capture click events for custom controls */}
                           <div
                             className="absolute inset-0 z-10"
